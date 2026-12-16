@@ -1,6 +1,6 @@
 {
   "name": "cf-orbs",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "Run Amp orbs on Cloudflare Containers: self-hosted orb provider, one command to install.",
   "license": "Apache-2.0",
   "type": "module",
@@ -34,7 +34,7 @@
     "prepack": "node scripts/sync-templates.mjs --strict && tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "wrangler": "4.156.0"
+    "wrangler": "4.174.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6"

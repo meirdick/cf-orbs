@@ -4,9 +4,15 @@ All notable changes to cf-orbs are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-16
+
 ### Added
 
 - One-click install with a [Deploy to Cloudflare button](https://developers.cloudflare.com/workers/platform/deploy-buttons/). Cloudflare clones the [template repo](https://github.com/meirdick/cf-orbs-template) into your GitHub or GitLab account, asks for the Amp provider token, builds both images with Workers Builds and deploys. The provider then starts by itself, with no CLI and no terminal. Any project name works, and a second install in one account is another click. The CLI stays optional: `init --no-deploy --adopt` adds it to a one-click install. Docs: [docs/install-button.md](docs/install-button.md).
+
+### Changed
+
+- The CLI pins wrangler 4.174.0.
 
 ## [0.2.6] - 2026-11-12
 
@@ -192,7 +198,8 @@ First public release.
 - Once in M1, an `OrbSession` reset during the connect wait (the op ended as failed). Cause not yet found; the API now logs 5xx causes.
 - Amp does not show dispatch progress lines in the thread setup log. Use `cf-orbs logs <orb>`.
 
-[Unreleased]: https://github.com/meirdick/cf-orbs/compare/v0.2.6...HEAD
+[Unreleased]: https://github.com/meirdick/cf-orbs/compare/v0.2.7...HEAD
+[0.2.7]: https://github.com/meirdick/cf-orbs/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/meirdick/cf-orbs/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/meirdick/cf-orbs/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/meirdick/cf-orbs/compare/v0.2.3...v0.2.4

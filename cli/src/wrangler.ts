@@ -54,7 +54,7 @@ export const runProcess: Runner = (cmd, args, o = {}) =>
   });
 
 /** The wrangler version the CLI depends on (cli/package.json). Git mode pins the same version in package.json. */
-export const WRANGLER_PIN = "4.156.0";
+export const WRANGLER_PIN = "4.174.0";
 
 /** [command, ...prefix args] that runs the pinned wrangler. Prefers the CLI's own dependency over npx. */
 export function wranglerCommand(): [string, string[]] {

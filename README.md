@@ -179,7 +179,7 @@ Other things to know:
 - A paused orb can wake when somebody views its thread, with no new message. It pauses again later.
 - A snapshot is kept for 30 days after its last restore. An orb paused longer than that starts fresh, and Amp sets up the repo again.
 - After `cf-orbs upgrade` or a `deploy` with a new image digest, a paused orb restores but keeps the old disk content. `cf-orbs status <orb>` shows the disk image as old, with the current ref, until the orb is recreated; new orbs get the new image.
-- Each pause makes a new snapshot, and storage is billed. `cf-orbs snapshots prune` lists the old ones that no orb uses; `--yes` deletes them with [Cloudflare's snapshot API](https://developers.cloudflare.com/containers/guides/snapshots/#manage-snapshots), with the token of your wrangler login (or `CLOUDFLARE_API_TOKEN`, with Containers Write). Snapshots are incremental: Cloudflare does not delete a snapshot that a newer one builds on, so prune keeps the older snapshots of an orb that still has a disk. They go when the orb is deleted (Idle Orb Cleanup helps). Without an API token, prune falls back to `wrangler containers images delete` (not documented by Cloudflare). `cf-orbs status` shows `prunable: N (X GB)`, before that check.
+- Each pause makes a new snapshot. Snapshot storage is free during the beta, but Cloudflare will price it later. `cf-orbs snapshots prune` lists the old ones that no orb uses; `--yes` deletes them with [Cloudflare's snapshot API](https://developers.cloudflare.com/containers/guides/snapshots/#manage-snapshots), with the token of your wrangler login (or `CLOUDFLARE_API_TOKEN`, with Containers Write). Snapshots are incremental: Cloudflare does not delete a snapshot that a newer one builds on, so prune keeps the older snapshots of an orb that still has a disk. They go when the orb is deleted (Idle Orb Cleanup helps). Without an API token, prune falls back to `wrangler containers images delete` (not documented by Cloudflare). `cf-orbs status` shows `prunable: N (X GB)`, before that check.
 - Work done after the last pause can be lost if Cloudflare stops a container without warning. To limit that, set `checkpointMinutes` (15 or more) to snapshot awake orbs that have changes.
 - The restore is lazy. The first read of a large build cache after a wake is slower than later reads (about 230 MB/s).
 - A project snapshot goes stale after an Amp CLI release (each new thread then spends 4-5 s on the amp update) or after a `cf-orbs deploy` with a new image. With `projectSnapshotRefresh: "on-change"`, cf-orbs checks for this when a new thread starts from the snapshot. If it is stale, cf-orbs forgets the mapping (at most once per project per 24 h), so the next new thread boots the image and Amp runs setup.
@@ -205,11 +205,23 @@ Rates: [Cloudflare Containers pricing](https://developers.cloudflare.com/contain
 | Provider container (`lite`, always on) | ~$2.01/month (`providerInstance: "standard-1"`: ~$27/month) |
 | Default orb (4 vCPU, 12 GiB, 20 GB), awake | $0.113/h fixed + CPU: ~$0.171/h at 20% CPU, ~$0.401/h at 100% |
 | Orb with `--vcpu 2` (2 vCPU, 6 GiB, 20 GB), awake | $0.059/h fixed + CPU: ~$0.088/h at 20% CPU, ~$0.203/h at 100% |
-| Paused orb | No compute charge. Snapshot storage price is not published yet (beta) |
+| Paused orb | No compute charge. Snapshots: no charge during the beta; Cloudflare will publish a price at general availability |
+| Durable Objects | An orb's Durable Object is billed for duration while its container runs: about $0.002 per awake orb-hour, inside the 400,000 GB-s a month the plan includes for light use |
 | Egress | $0.025/GB in NA/EU after the first 1 TB |
 | Amp fee | $0 on non-Enterprise workspaces. Enterprise workspaces pay Amp's self-hosted orb rate |
 
 Example: 120 awake hours a month at 20% CPU costs about $27.50 a month in total on the default size, or $17.55 with `--vcpu 2`. Amp-hosted a1.small (2 vCPU, 4 GiB) is $20.40 and a1.medium (4 vCPU, 8 GiB) is $39.60 for the same hours. On an Enterprise workspace cf-orbs costs more than Amp-hosted orbs: the reason to use it there is that your code stays in your account, not price.
+
+### Usage and cost
+
+`cf-orbs usage` reads Cloudflare's analytics and shows what this install used in a month, and what that costs at list price. `--month 2026-11` picks another month; `--json` gives every number.
+
+- Usage is actual: Cloudflare's container analytics (the data the dashboard's billing estimate uses), Durable Object and Worker analytics. Each orb container has the label `orb=<orb id>`, so the command can show usage per orb.
+- Every dollar figure is an estimate, not a bill: usage times the list price. It leaves out the $5 plan fee, image storage, Workers Logs and Durable Object storage, and it counts all egress at the North America and Europe rate.
+- The plan allowances (25 GiB-h memory, 375 vCPU-min, 200 GB-h disk and more each month) are for the whole account, so the estimate does not subtract them. The command says how much they could take off if nothing else on the account used them.
+- Cloudflare keeps container analytics for about 32 days. For an older month the command shows only the days that are still there, and says so. Run it near the end of each month to keep a full record.
+- Amp does not charge for self-hosted orb compute (`amp usage` lists "Self-hosted orbs: free."). With `--amp`, the command also runs `amp usage --details` for the month and shows Amp's recorded cost for the threads that ran on this provider (models and tools, which Amp bills whatever the orb), and Amp's orb runtime next to the hours Cloudflare ran those containers.
+- It needs a wrangler login (or `CLOUDFLARE_API_TOKEN` with Account Analytics Read, Containers Read and Workers Scripts Read). For the real billed amount of the whole account, see Billing in the Cloudflare dashboard.
 
 ## Commands
 
@@ -225,6 +237,7 @@ Example: 120 awake hours a month at 20% CPU costs about $27.50 a month in total 
 | `cf-orbs snapshots forget <id>` / `forget --all-project` | Drop mappings. The next thread on that project runs setup again |
 | `cf-orbs snapshots prune [--older-than 7d] [--all] [--yes]` | List snapshot data that no orb and no project mapping uses, unused for 7 days. `--yes` deletes it. `--all` removes only the age limit |
 | `cf-orbs upgrade [--digest sha256:…]` | Move the orb image to a new Amp orb image digest. Without `--digest`, it moves to the digest this CLI version pins. Keeps the old image key; paused orbs keep their old disk content |
+| `cf-orbs usage [--month YYYY-MM] [--orbs N\|all] [--amp]` | What this install used on Cloudflare in a month (orb and provider containers, Durable Objects, Worker, snapshots), with a cost estimate at list price, per orb. `--amp` adds Amp's recorded cost and orb runtime for the same threads. See [Usage and cost](#usage-and-cost) |
 | `cf-orbs uninstall [--yes]` | List (dry run) or delete the Worker, container apps and images |
 
 Every command takes `--json`, `--dir <project>` and `--non-interactive`. Orb ids are `amp-<thread id>`; `cf-orbs status` lists the awake ones.

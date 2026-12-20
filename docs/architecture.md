@@ -47,7 +47,7 @@ Then `amp orb bootstrap` starts in its own process group with the orb token from
 
 Pause stops the Amp processes, masks token shapes in the log files, takes a snapshot of the disk and destroys the container. A paused orb has no compute charge. The next message restores the disk. The container is often ready in a few seconds, but Cloudflare can take more than a minute (see [Spawn](#spawn)). With `warmMinutes` above 0, the container and Amp's processes stay up for a while after the disk is saved, so a quick follow-up needs no restore.
 
-Compute is billed while an orb runs: memory and disk for the whole time, CPU only on active use. See [the price table in the README](../README.md#costs). Cloudflare publishes no snapshot storage rate yet. `cf-orbs status` shows the retained snapshot size, and `cf-orbs snapshots prune` removes snapshots that nothing uses.
+Compute is billed while an orb runs: memory and disk for the whole time, CPU only on active use. See [the price table in the README](../README.md#costs). Snapshots are free during the Cloudflare beta; a price comes at general availability. `cf-orbs usage` shows what an install used in a month, per orb, with a cost estimate. `cf-orbs status` shows the retained snapshot size, and `cf-orbs snapshots prune` removes snapshots that nothing uses.
 
 ## Rules that shape the code
 

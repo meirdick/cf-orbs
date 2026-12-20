@@ -1,4 +1,4 @@
-// Spawn op (D6-D10, D13). Order: tombstone → run slot → start (or reuse) → readiness → bootstrap → connected.
+// Spawn op (D6-D10, D13). Order: tombstone (stale job or new orb) → run slot → start (or reuse) → readiness → bootstrap → connected.
 // A warm orb (paused by Amp, container kept running) reuses its connected bootstrap: no restart.
 import type { ExecOptions } from "../core/container-port";
 import type {
@@ -10,7 +10,7 @@ import type {
   SpawnEntry,
   WakeSource,
 } from "../core/types";
-import { SNAPSHOT_TTL_MS, SPAWN_HISTORY, TOMBSTONE_TTL_MS } from "../core/types";
+import { SNAPSHOT_TTL_MS, SPAWN_HISTORY, SPAWN_TOKEN_HISTORY } from "../core/types";
 import type { OrbContext } from "./context";
 import { resolveImageKey } from "./images";
 import {
@@ -128,15 +128,21 @@ export async function runSpawn(ctx: OrbContext, req: OpRequest): Promise<SpawnRe
   const source = r.ok ? r.source : trace.source;
   if (source) entry.source = source;
   if (!r.ok) entry.error = r.error.replace(/\s*\n\s*/g, " ").slice(0, 200);
-  await recordSpawn(ctx, entry).catch(() => undefined);
+  const sha = req.token ? await tokenSha(req.token) : undefined;
+  await recordSpawn(ctx, entry, sha).catch(() => undefined);
   return r;
 }
 
-async function recordSpawn(ctx: OrbContext, entry: SpawnEntry): Promise<void> {
+async function recordSpawn(ctx: OrbContext, entry: SpawnEntry, sha: string | undefined): Promise<void> {
   const rec = await loadOrb(ctx.kv);
   if (!rec || rec.deletedAt) return; // no record (failed before the first save) or a tombstone
   rec.spawns = [...(rec.spawns ?? []), entry].slice(-SPAWN_HISTORY);
+  if (sha) rec.spawnTokenShas = rememberSha(rec.spawnTokenShas, sha);
   await saveOrb(ctx.kv, rec, iso(ctx.clock.now()));
+}
+
+function rememberSha(list: string[] | undefined, sha: string): string[] {
+  return [...(list ?? []).filter((s) => s !== sha), sha].slice(-SPAWN_TOKEN_HISTORY);
 }
 
 async function spawnOnce(ctx: OrbContext, req: OpRequest, trace: SpawnTrace): Promise<SpawnResult> {
@@ -155,11 +161,20 @@ async function spawnOnce(ctx: OrbContext, req: OpRequest, trace: SpawnTrace): Pr
 
   let rec = await loadOrb(kv);
   if (rec?.deletedAt) {
-    if (clock.now() - Date.parse(rec.deletedAt) < TOMBSTONE_TTL_MS) {
-      say(`orb was deleted at ${rec.deletedAt}; refusing to start it again`);
-      return fail(`Failed: orb was deleted at ${rec.deletedAt} — fix: start a new thread`);
+    // Amp sends spawn with the same ORB_ID after a delete: idle orb cleanup and orb swap delete the orb, and the
+    // next message spawns a new one. Amp mints ORB_TOKEN for one spawn job, so a token this orb saw before
+    // the delete marks a re-offered job from before it: refuse that one, start a new orb for any other.
+    const sha = await tokenSha(token);
+    if (rec.spawnTokenShas?.includes(sha)) {
+      say(`orb was deleted at ${rec.deletedAt}; this spawn job is from before the delete; not starting it`);
+      return fail(
+        `Failed: spawn job from before the delete at ${rec.deletedAt} — fix: none; send a new message and Amp starts a new orb`,
+      );
     }
-    rec = undefined; // tombstone expired: treat as a new orb
+    say(`orb was deleted at ${rec.deletedAt}; starting a new orb (Amp sets up the repo again)`);
+    const fresh = newOrbRecord(orbId, ctx.config, now());
+    if (rec.spawnTokenShas) fresh.spawnTokenShas = rec.spawnTokenShas;
+    rec = fresh;
   }
   rec ??= newOrbRecord(orbId, ctx.config, now());
   const prevState = rec.state;

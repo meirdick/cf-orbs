@@ -71,6 +71,8 @@ export interface SpawnEntry {
 
 /** OrbRecord.spawns keeps this many entries, oldest first. */
 export const SPAWN_HISTORY = 10;
+/** OrbRecord.spawnTokenShas keeps this many token hashes. */
+export const SPAWN_TOKEN_HISTORY = 20;
 
 /** Any Cloudflare Containers instance size. "lite" (1/16 vCPU, 256 MiB) is used only by the provider container. */
 export type InstanceSpec =
@@ -101,7 +103,10 @@ export interface OrbRecord {
   lastSpawnMs?: number; // wall time of last successful spawn op
   lastWakeSource?: WakeSource;
   spawns?: SpawnEntry[]; // last SPAWN_HISTORY spawn ops, successful or not, oldest first
-  deletedAt?: string; // tombstone
+  deletedAt?: string; // tombstone: the orb was deleted; a spawn with a new token starts a new orb
+  /** First 16 hex of sha256(ORB_TOKEN) of the last SPAWN_TOKEN_HISTORY spawn jobs. Kept through a delete, so a
+   * spawn job from before the delete (Amp re-offers a claim) is refused, and a new spawn starts a new orb. */
+  spawnTokenShas?: string[];
   dirtySince?: string; // first exec/bootstrap activity since last snapshot (for opt-in checkpoints)
   updatedAt: string;
 }
@@ -188,7 +193,6 @@ export const SNAPSHOT_TTL_MS = 30 * 24 * 3600_000; // Cloudflare: 30 days from c
 export const PROJECT_MAP_TTL_MS = 72 * 3600_000; // Amp reuses a project snapshot id for up to 72 h
 /** projectSnapshotRefresh forgets at most one project snapshot per project in this window. */
 export const STALE_FORGET_INTERVAL_MS = 24 * 3600_000;
-export const TOMBSTONE_TTL_MS = 7 * 24 * 3600_000;
 export const JOB_DEADLINE_MS = 4.5 * 60_000; // dispatch gives up at 4 min 30 s; Amp's limit is 5 min
 
 /** Prewarm (config prewarm): at most this many instances per run. */

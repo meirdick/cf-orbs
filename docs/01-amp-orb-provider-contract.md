@@ -78,6 +78,7 @@ When each operation comes ([when an orb pauses](https://ampcode.com/docs/orbs/si
 
 - **Archive** of a thread sends `pause`, not `delete`.
 - **Delete** of a thread sends `delete`.
+- **Idle Orb Cleanup** and **orb swap** send `delete` too, but the thread stays. The next message sends `spawn` with the **same** `ORB_ID`, and Amp restores the thread's Git work into the new orb. (Revised 2026-12-19, [idle orb cleanup](https://ampcode.com/docs/orbs/self-hosted#idle-orb-cleanup).) So a delete is not the end of an `ORB_ID`. cf-orbs (from 0.2.8) keeps a tombstone with the hashes of the last 20 spawn tokens. A spawn with one of those tokens is a re-offered job from before the delete and fails. A spawn with a new token starts a new orb. Before 0.2.8, cf-orbs refused every spawn for 7 days after a delete.
 - **Idle pause** comes when the agent is idle for 5 min AND there is no interaction for 20 min.
 - Observed (M0, M1): the idle `pause` came about 20-25 min after the agent finished. A Terminal interaction resets the idle clock. A paused orb can get a `spawn` with no new message, likely when someone views the thread (M0: a `spawn` 5 min after an idle pause, with no user action). So a paused orb can wake and then pause again, and each cycle costs a restore and a snapshot.
 

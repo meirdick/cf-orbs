@@ -161,6 +161,8 @@ After the deploy, `init` checks that `/v1/health` answers, that `/v1/status` acc
 
 Amp decides when an orb pauses: after the agent is idle and nobody interacts with the thread for about 20 minutes (we saw 20-25 min). An archived thread pauses too, and a deleted thread deletes its orb.
 
+Amp also sends a delete when Idle Orb Cleanup removes an orb or when the thread owner swaps the orb. The thread stays, and its next message sends a spawn with the same orb id: cf-orbs then starts a new orb from the image (or the project snapshot), and Amp restores the saved Git work into it. A spawn job from before the delete (Amp offers a job again when it gets no heartbeat) is refused, so it cannot start the deleted orb again.
+
 On pause, cf-orbs stops the Amp processes, takes a snapshot of the disk and stops the container. On the next message, Amp sends a spawn and cf-orbs restores the disk. Measured: spawn from a snapshot in 2.3 s (container ready in 0.6 s).
 
 | Kept | Lost |

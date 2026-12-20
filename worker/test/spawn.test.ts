@@ -428,12 +428,12 @@ describe("runSpawn (D6-D10)", () => {
     expect(h.lines.length).toBeGreaterThan(3);
   });
 
-  it("tombstone → fail", async () => {
+  it("tombstone + token from before the delete → fail", async () => {
     const h = makeOrbCtx();
     await runSpawn(h.newOp(), spawnReq());
     await runDelete(h.newOp());
     const r = await runSpawn(h.newOp(), spawnReq());
-    expect(!r.ok && r.error).toMatch(/^Failed: orb was deleted at \d{4}-.* — fix: start a new thread$/);
+    expect(!r.ok && r.error).toMatch(/^Failed: spawn job from before the delete at \d{4}-.* — fix: .+$/);
     expect(h.fake.running).toBe(false);
   });
 

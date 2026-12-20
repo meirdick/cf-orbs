@@ -135,8 +135,12 @@ export async function deleteCfSnapshot(f: Fetch, a: CfAuth, id: string): Promise
   if (r.status === 404) return { kind: "gone" };
   const e = firstError(b);
   if (r.status === 409) {
-    const meta = { ...obj(e.extra.meta), ...e.extra };
-    if (e.code === "SNAPSHOT_IN_USE" || /in use/i.test(e.message)) {
+    // Seen live 2026-12-19: errors[0] is {code: 1000, message: "<JSON>"}, and the JSON holds
+    // {error: "SNAPSHOT_HAS_CHILDREN", details: {child_ids: [...]}}. The docs show the fields on the error.
+    const inner = obj(parseJsonObject(e.message));
+    const meta = { ...obj(e.extra.meta), ...e.extra, ...obj(inner.details), ...inner };
+    const code = [e.code, inner.error, e.message].filter((x) => typeof x === "string").join(" ");
+    if (/IN_USE|in use/i.test(code)) {
       const at = meta.expires_at;
       return typeof at === "string" ? { kind: "in-use", expiresAt: at } : { kind: "in-use" };
     }

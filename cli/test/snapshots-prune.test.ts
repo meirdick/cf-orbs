@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { parseArgs } from "../src/args";
-import { type CfSnapshot, planCfDeletes } from "../src/cf-snapshots";
+import { type CfSnapshot, deleteCfSnapshot, planCfDeletes } from "../src/cf-snapshots";
 import { parseAge, snapshotImageRefs, snapshotsCommand, snapshotTag } from "../src/commands/snapshots";
 import { renderStatus } from "../src/commands/status";
 import { type Ctx, makeCtx } from "../src/context";
@@ -435,7 +435,15 @@ describe("cf-orbs snapshots prune --yes with Cloudflare's snapshot API", () => {
         return Response.json(
           {
             success: false,
-            errors: [{ code: "SNAPSHOT_IN_USE", message: "in use", expires_at: "2026-10-30T21:00:00Z" }],
+            errors: [
+              {
+                code: 1000,
+                message: JSON.stringify({
+                  error: "SNAPSHOT_IN_USE",
+                  details: { expires_at: "2026-10-30T21:00:00Z" },
+                }),
+              },
+            ],
           },
           { status: 409 },
         );
@@ -443,7 +451,13 @@ describe("cf-orbs snapshots prune --yes with Cloudflare's snapshot API", () => {
         return Response.json(
           {
             success: false,
-            errors: [{ code: "SNAPSHOT_HAS_CHILDREN", message: "has children", child_ids: ["zzz"] }],
+            // The shape Cloudflare returned live on 2026-12-19.
+            errors: [
+              {
+                code: 1000,
+                message: JSON.stringify({ error: "SNAPSHOT_HAS_CHILDREN", details: { child_ids: ["zzz"] } }),
+              },
+            ],
           },
           { status: 409 },
         );
@@ -492,5 +506,33 @@ describe("planCfDeletes", () => {
       gone: ["q"],
       blocked: ["x"],
     });
+  });
+});
+
+describe("deleteCfSnapshot", () => {
+  const auth = { token: "t-123456789", accountId: "a" };
+  const reply = (status: number, body: unknown) =>
+    (async () => Response.json(body, { status })) as typeof fetch;
+  it("reads the 409 fields as the docs show them too", async () => {
+    expect(
+      await deleteCfSnapshot(
+        reply(409, { errors: [{ code: "SNAPSHOT_IN_USE", message: "x", expires_at: "T" }] }),
+        auth,
+        "s",
+      ),
+    ).toEqual({ kind: "in-use", expiresAt: "T" });
+    expect(
+      await deleteCfSnapshot(
+        reply(409, { errors: [{ code: "SNAPSHOT_HAS_CHILDREN", message: "x", child_ids: ["c"] }] }),
+        auth,
+        "s",
+      ),
+    ).toEqual({ kind: "has-children", childIds: ["c"] });
+    expect(await deleteCfSnapshot(reply(200, { result: { bytes_reclaimed: 5 } }), auth, "s")).toEqual({
+      kind: "deleted",
+      bytes: 5,
+    });
+    expect(await deleteCfSnapshot(reply(202, {}), auth, "s")).toEqual({ kind: "pending" });
+    expect(await deleteCfSnapshot(reply(404, {}), auth, "s")).toEqual({ kind: "gone" });
   });
 });

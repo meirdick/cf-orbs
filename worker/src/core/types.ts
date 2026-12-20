@@ -111,6 +111,12 @@ export interface OrbRecord {
    * spawn job from before the delete (Amp re-offers a claim) is refused, and a new spawn starts a new orb. */
   spawnTokenShas?: string[];
   dirtySince?: string; // first exec/bootstrap activity since last snapshot (for opt-in checkpoints)
+  /**
+   * Set when a warm orb went awake again because its executor saw a new message, with no spawn. Amp thinks the
+   * orb is paused and may never send another pause, so the alarm pauses it after WARM_WAKE_IDLE_MS with no new
+   * message. Cleared by a spawn, a pause or a stop.
+   */
+  wokeWithoutSpawn?: string;
   /** ORB_TYPE of the last spawn, when Amp sent one. */
   orbType?: string;
   updatedAt: string;

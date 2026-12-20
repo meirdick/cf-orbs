@@ -173,6 +173,7 @@ export async function runPause(
   if (!snap) {
     rec.state = container.running ? "awake" : "lost";
     rec.warmUntil = undefined;
+    rec.wokeWithoutSpawn = undefined;
     if (rec.state === "lost") rec.lastStop = { at: now(), reason: "container stopped during pause" };
     await saveOrb(kv, rec, now());
     const kept = container.running ? "orb left running" : "container stopped";
@@ -217,6 +218,7 @@ export async function runPause(
     } catch (e) {
       rec.state = "awake";
       rec.warmUntil = undefined;
+      rec.wokeWithoutSpawn = undefined;
       await saveOrb(kv, rec, now());
       return {
         ok: false,
@@ -229,6 +231,7 @@ export async function runPause(
     // The run slot stays held (the alarm keeps the heartbeat). awakeSince stays: maxAwakeHours still applies.
     rec.state = "warm";
     rec.warmUntil = iso(clock.now() + warmMs);
+    rec.wokeWithoutSpawn = undefined;
     rec.dirtySince = undefined;
     await saveOrb(kv, rec, now());
     // Activity after this marker opens a dirty window: the alarm then snapshots again before it stops the orb.
@@ -255,6 +258,7 @@ export async function runPause(
 function clearAwake(rec: OrbRecord): void {
   rec.awakeSince = undefined;
   rec.warmUntil = undefined;
+  rec.wokeWithoutSpawn = undefined;
   rec.bootstrapTokenSha = undefined;
 }
 

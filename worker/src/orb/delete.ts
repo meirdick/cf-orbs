@@ -20,6 +20,7 @@ export async function runDelete(ctx: OrbContext): Promise<{ ok: true }> {
   rec.state = "deleted";
   rec.awakeSince = undefined;
   rec.warmUntil = undefined;
+  rec.wokeWithoutSpawn = undefined;
   rec.dirtySince = undefined;
   rec.bootstrapTokenSha = undefined;
   if (rec.deletedAt) ctx.say(`orb already deleted at ${rec.deletedAt}`);

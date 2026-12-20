@@ -217,6 +217,7 @@ async function spawnOnce(ctx: OrbContext, req: OpRequest, trace: SpawnTrace): Pr
         const ts = now();
         rec.state = "awake";
         rec.warmUntil = undefined;
+        rec.wokeWithoutSpawn = undefined;
         rec.awakeSince ??= ts;
         rec.lastWakeSource = "warm";
         rec.bootstrapTokenSha = w.sha;
@@ -277,6 +278,7 @@ async function spawnOnce(ctx: OrbContext, req: OpRequest, trace: SpawnTrace): Pr
     const kept = source === "running" && (rec.state === "awake" || rec.state === "warm");
     if (!kept || !rec.awakeSince) rec.awakeSince = ts;
     rec.warmUntil = undefined;
+    rec.wokeWithoutSpawn = undefined;
     rec.state = "awake";
     rec.lastWakeSource = source;
     rec.dirtySince ??= ts;

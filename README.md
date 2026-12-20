@@ -170,7 +170,7 @@ On pause, cf-orbs stops the Amp processes, takes a snapshot of the disk and stop
 | Files, the repo, installed packages, build caches (everything on the disk) | Running processes: dev servers, watchers, terminal sessions |
 | | Memory |
 
-Warm pause (`warmMinutes`, default 10): cf-orbs saves the disk at the pause but keeps the container and Amp's processes running for 10 more minutes. A message in that time reuses them, with no restore and no restart. After that the orb stops. A warm orb counts toward `maxRunning` and is billed like an awake orb. `cf-orbs status` shows `warm` and the time left.
+Warm pause (`warmMinutes`, default 10): cf-orbs saves the disk at the pause but keeps the container and Amp's processes running for 10 more minutes. A message in that time reuses them, with no restore and no restart. After that the orb stops. A warm orb counts toward `maxRunning` and is billed like an awake orb. If the warm orb sees a new message with no spawn from Amp, it is awake again; Amp already sent its pause, so cf-orbs pauses it itself after 30 min with no new message. `cf-orbs status` shows `warm` and the time left.
 
 Amp runs `.agents/resume` on wake, and portal services restart when you open them. Amp-hosted orbs keep memory across a pause; cf-orbs does not.
 

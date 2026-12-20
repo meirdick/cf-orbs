@@ -350,7 +350,7 @@ if [ "$OP" = spawn ]; then
   add image "${ORB_IMAGE:-}"
   add token "${ORB_TOKEN:-}"
   add ampUrl "${AMP_URL:-}"
-  # A Worker older than 0.2.8 drops orbType (unknown fields are ignored).
+  # A Worker older than 0.3.0 drops orbType (unknown fields are ignored).
   add orbType "${ORB_TYPE:-}"
 fi
 BODY="$BODY}"

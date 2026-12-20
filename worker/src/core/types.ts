@@ -15,7 +15,7 @@ export interface OpRequest {
   /** AMP_URL (spawn only). */
   ampUrl?: string;
   /** ORB_TYPE (spawn only): the orb type the thread picked. Unset when the Amp provider has no orb types,
-   * and from a dispatch.sh older than 0.2.8. */
+   * and from a dispatch.sh older than 0.3.0. */
   orbType?: string;
 }
 

@@ -17,6 +17,10 @@ All notable changes to cf-orbs are listed here. The format follows [Keep a Chang
 - `deploy` sends the Worker the Amp image digest that `image/Dockerfile` pins. Before, it sent `ampImageDigest` from the config or the CLI default, so a CLI update changed the digest in the Worker's log lines and `ORB_IMAGE` notes while the image stayed on the old pin.
 - The provider image pins Amp CLI 0.0.1797681644-gfa46c7 (was 0.0.1793390435-g08e9ec).
 
+### Security
+
+- Dev dependencies only (nothing in the published CLI): vitest 3 → 5.1.2 and vite 7.3.7 → 8.4.4. `npm audit` reported critical advisories in vite (GHSA-p4f5-76q4-ffq7) and tinypool (GHSA-5gmw-xhrv-c9v3, GHSA-85c8-ppgw-ccpr), and a moderate one in @vitest/mocker. It now finds 0. The lockfile is written with Node 22's npm, and `npm ci` passes on Node 22.
+
 ### Fixed
 
 - A thread whose orb Amp deleted could not get a new orb for 7 days. Amp's Idle Orb Cleanup and orb swap send `delete`, and the next message sends `spawn` with the same orb id. cf-orbs refused that spawn with `orb was deleted at …`. Now a spawn with a new token starts a new orb (from the image, or from the project snapshot). A spawn job from before the delete still fails: the tombstone keeps the hashes of the last 20 spawn tokens, and Amp mints a new token for each spawn.

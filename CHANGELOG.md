@@ -4,6 +4,12 @@ All notable changes to cf-orbs are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-20
+
+### Fixed
+
+- An orb stayed in `pausing` and kept running when the control plane restarted during its pause. Amp does not offer that pause again, so the orb ran until `maxAwakeHours`. The next alarm now pauses it.
+
 ## [0.3.1] - 2026-12-20
 
 ### Fixed
@@ -232,7 +238,8 @@ First public release.
 - Once in M1, an `OrbSession` reset during the connect wait (the op ended as failed). Cause not yet found; the API now logs 5xx causes.
 - Amp does not show dispatch progress lines in the thread setup log. Use `cf-orbs logs <orb>`.
 
-[Unreleased]: https://github.com/meirdick/cf-orbs/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/meirdick/cf-orbs/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/meirdick/cf-orbs/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/meirdick/cf-orbs/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/meirdick/cf-orbs/compare/v0.2.7...v0.3.0
 [0.2.7]: https://github.com/meirdick/cf-orbs/compare/v0.2.6...v0.2.7

@@ -18,6 +18,22 @@ async function awake(config: Partial<ProviderConfig> = {}) {
   return h;
 }
 
+describe("pause cut off by a control plane restart", () => {
+  it("an orb left in pausing with its container running is paused by the next alarm", async () => {
+    const h = makeOrbCtx({ config: { warmMinutes: 0, alarmSeconds: 60 } });
+    expect(await runSpawn(h.newOp(), { op: "spawn", token: "tok-first-123456" })).toMatchObject({ ok: true });
+    const rec = (await h.kv.get<OrbRecord>("orb"))!;
+    rec.state = "pausing"; // the pause job died here: no op is in flight
+    await h.kv.put("orb", rec);
+    h.clock.advance(60_000);
+    await runAlarm(h.newOp());
+    const after = (await h.kv.get<OrbRecord>("orb"))!;
+    expect(after.state).toBe("paused");
+    expect(h.fake.running).toBe(false);
+    expect(after.lastStop?.reason).toMatch(/pause was cut off/);
+  });
+});
+
 describe("runAlarm (D15)", () => {
   it("awake + running → keep-alive, heartbeat, re-arm every alarmSeconds", async () => {
     const h = await awake({ inactivityTimeoutMinutes: 20 });

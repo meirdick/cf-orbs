@@ -706,6 +706,32 @@ describe.skipIf(process.env.CF_ORBS_DOCKER !== "1")("scripts in the orb image (d
     expect(out[2]).toMatch(/^act [1-9]\d*$/);
   });
 
+  it("status use: replays (seq 0) do not change it, a live message does, also across log rotation", () => {
+    const H = "~/.cache/amp/logs/headless.log";
+    const add = (file: string, seq: number, id: string) =>
+      sh(
+        `mkdir -p ~/.cache/amp/logs && echo '{"message":"[observer] onMessageAdded","direction":"receive","seq":${seq},"messageId":"${id}","role":"assistant"}' >> ${file}`,
+      );
+    const use = () =>
+      run(STATUS_SH)
+        .out.split("\n")
+        .find((l) => l.startsWith("use "));
+    expect(use()).toBe("use none");
+    add(H, 0, "M-old");
+    expect(use()).toBe("use none");
+    add(H, 478, "M-new");
+    expect(use()).toBe("use M-new:478");
+    add(H, 0, "M-old");
+    add(H, 0, "M-old");
+    expect(use()).toBe("use M-new:478");
+    sh(`mv ${H} ${H}.1`);
+    add(H, 0, "M-old");
+    expect(use()).toBe("use M-new:478");
+    add(H, 480, "M-next");
+    expect(use()).toBe("use M-next:480");
+    sh(`rm ${H} ${H}.1`);
+  });
+
   it("resume reuses a connected bootstrap and takes the new sha; a retry then starts nothing", () => {
     const tokD = jwtToken();
     const r = run(RESUME_SH, { ORB_TOKEN_SHA: sha16(tokD) });

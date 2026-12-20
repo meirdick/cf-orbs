@@ -91,6 +91,10 @@ The first spawn on a new host starts from the image (about 45 s), then Amp sets 
 | Machine-readable output | add `--json` to any command |
 | Old snapshot data (`prunable` in `status`) | `npx cf-orbs snapshots prune` lists it. Ask the user before you add `--yes`: it deletes data |
 
+## Idle Orb Cleanup
+
+Tell the user: in Amp, edit the provider and turn on Idle Orb Cleanup with fewer than 30 days (for example 21). Cloudflare drops orb snapshots after 30 days. It is off by default. See the README section Idle Orb Cleanup.
+
 ## Back up
 
 `init` prints a `back up:` line before the final `amp` line. Tell the user to keep `cf-orbs.config.jsonc` and `image/` in a private git repo. The control token can be made again. See [Back up and restore](https://cf-orbs.system3inference.dev/docs/guides/back-up-and-restore/).

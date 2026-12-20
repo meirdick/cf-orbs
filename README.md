@@ -186,6 +186,15 @@ Other things to know:
 - This is off by default because cf-orbs never starts threads or orbs for it, so nothing extra shows in your Amp UI. Also, Amp does not always save a new snapshot after a forget. Until it does, each new thread runs setup, and `cf-orbs status` shows the snapshot as stale.
 - To do it by hand: delete the cached snapshot in Amp → Orb Settings → Snapshots, then run `cf-orbs snapshots forget --all-project`.
 
+### Idle Orb Cleanup
+
+Amp can delete orbs of threads that have had no activity for some days. Turn on **Idle Orb Cleanup** when you add the provider in Amp, or later in its Edit dialog, and set 3 to 30 days. It is off by default. Before the delete, Amp wakes the orb and saves its Git work; the next message in the thread starts a new orb and gets that work back. Everything else on the orb's disk is deleted. See [Amp's docs](https://ampcode.com/docs/orbs/self-hosted#idle-orb-cleanup).
+
+We recommend that you turn it on and set fewer than 30 days, for example 21:
+
+- Cloudflare drops a snapshot 30 days after its last restore. With 30 days, an orb's disk can expire before Amp wakes it to save the Git work, and then Amp finds an empty orb from the image.
+- A deleted orb's snapshots are no longer a disk, so `cf-orbs snapshots prune` can remove them and you stop paying for their storage.
+
 ## Costs
 
 Rates: [Cloudflare Containers pricing](https://developers.cloudflare.com/containers/platform/pricing/) and [Amp orb pricing](https://ampcode.com/docs/orbs/sizes-and-costs). Measured speed and cost: [docs/benchmarks.md](docs/benchmarks.md).

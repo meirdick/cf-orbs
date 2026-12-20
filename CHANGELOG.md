@@ -4,6 +4,10 @@ All notable changes to cf-orbs are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- README and AGENTS.md: Amp's Idle Orb Cleanup (off by default, 3-30 days). We recommend fewer than 30 days, because Cloudflare drops a snapshot 30 days after its last restore.
+
 ### Fixed
 
 - A thread whose orb Amp deleted could not get a new orb for 7 days. Amp's Idle Orb Cleanup and orb swap send `delete`, and the next message sends `spawn` with the same orb id. cf-orbs refused that spawn with `orb was deleted at …`. Now a spawn with a new token starts a new orb (from the image, or from the project snapshot). A spawn job from before the delete still fails: the tombstone keeps the hashes of the last 20 spawn tokens, and Amp mints a new token for each spawn.

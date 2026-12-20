@@ -4,7 +4,7 @@
 FROM node:24-bookworm-slim@sha256:c86ecead9e55a5210ac1727de38a4ca840bf03dcaf34dc9749addbf383b1920c
 
 # Pinned Amp CLI. Bump with Renovate or by hand; the provider must match Amp's job protocol.
-ARG AMP_CLI_VERSION=0.0.1793390435-g08e9ec
+ARG AMP_CLI_VERSION=0.0.1797681644-gfa46c7
 
 # curl: dispatch.sh. tini: PID 1 that forwards signals and reaps children.
 RUN apt-get update \

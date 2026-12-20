@@ -16,7 +16,7 @@ The provider is the process that takes orb jobs from Amp.
 
 `cf-orbs init` sets this up. Here is what runs:
 
-- Image: `provider/Dockerfile` (`node:24-bookworm-slim` by digest, `@ampcode/cli` pinned by `ARG AMP_CLI_VERSION=0.0.1793390435-g08e9ec`, `curl`, `tini`, `/app/dispatch.sh`, `/app/entry.sh`). Wrangler builds it as the named image `provider`. In an installed project, `cf-orbs deploy` copies `provider/` and `dispatch/` into `.cf-orbs/` and generates this entry in `.cf-orbs/wrangler.jsonc` (build context `.cf-orbs/`, which mirrors the repo root):
+- Image: `provider/Dockerfile` (`node:24-bookworm-slim` by digest, `@ampcode/cli` pinned by `ARG AMP_CLI_VERSION=0.0.1797681644-gfa46c7`, `curl`, `tini`, `/app/dispatch.sh`, `/app/entry.sh`). Wrangler builds it as the named image `provider`. In an installed project, `cf-orbs deploy` copies `provider/` and `dispatch/` into `.cf-orbs/` and generates this entry in `.cf-orbs/wrangler.jsonc` (build context `.cf-orbs/`, which mirrors the repo root):
 
   ```jsonc
   { "class_name": "ProviderHost", "scheduling_policy": "durable_object",
@@ -50,7 +50,7 @@ Use this when you want the Amp token to stay off Cloudflare, or when the CF prov
 2. On the host: Node 22 or later, `curl`. Copy `dispatch.sh` from your project (`.cf-orbs/dispatch/dispatch.sh`; in a clone, `dispatch/dispatch.sh`):
 
    ```sh
-   sudo npm install -g @ampcode/cli@0.0.1793390435-g08e9ec
+   sudo npm install -g @ampcode/cli@0.0.1797681644-gfa46c7
    sudo install -d -m 0755 /opt/cf-orbs
    sudo install -m 0755 .cf-orbs/dispatch/dispatch.sh /opt/cf-orbs/dispatch.sh
    sudo useradd --system --home /var/lib/cf-orbs --create-home cf-orbs

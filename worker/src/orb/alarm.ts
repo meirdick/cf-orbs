@@ -99,6 +99,11 @@ export async function runAlarm(ctx: OrbContext): Promise<{ rearmInMs: number | n
     rec.awakeSince ??= iso(clock.now());
     await saveOrb(kv, rec, iso(clock.now()));
   }
+  if (container.running && rec.state === "pausing") {
+    // The alarm runs in the same queue as the ops, so no pause is in flight. A restart cut the pause off, and
+    // Amp does not offer it again: the orb would run until maxAwakeHours.
+    return selfPause(ctx, "pause was cut off by a control plane restart");
+  }
   if (container.running) return rec.state === "warm" ? warmTick(ctx, rec) : awakeTick(ctx, rec);
   return { rearmInMs: await expiryRearm(ctx, rec) };
 }

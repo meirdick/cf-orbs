@@ -4,6 +4,10 @@ All notable changes to cf-orbs are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+
+- An orb stayed in `pausing` and kept running when the control plane restarted during its pause. Amp does not offer that pause again, so the orb ran until `maxAwakeHours`. The next alarm now pauses it.
+
 ## [0.3.1] - 2026-12-20
 
 ### Fixed

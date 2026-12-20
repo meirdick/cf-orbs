@@ -358,7 +358,7 @@ async function route(req: Request, env: Env, internal: boolean): Promise<Respons
         );
       const body = await readJson(req);
       if (typeof body === "string")
-        return fail(400, body, "send a JSON body {op, snapshotId?, image?, token?, ampUrl?}");
+        return fail(400, body, "send a JSON body {op, snapshotId?, image?, token?, ampUrl?, orbType?}");
       const op = parseOpRequest(body);
       if (typeof op === "string") return fail(400, op, "update cf-orbs so dispatch.sh and the Worker match");
       return json(200, await orbStub(env, orbId).submitOp(op));
@@ -472,6 +472,7 @@ export function parseOpRequest(body: unknown): OpRequest | string {
     ["image", 512],
     ["token", 8192],
     ["ampUrl", 2048],
+    ["orbType", 64],
   ];
   for (const [k, max] of fields) {
     const v = b[k];

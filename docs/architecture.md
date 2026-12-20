@@ -52,7 +52,7 @@ Compute is billed while an orb runs: memory and disk for the whole time, CPU onl
 - Core logic is written against a `ContainerPort` interface. Tests use a fake that models the verified Cloudflare semantics, because snapshots do not run under `wrangler dev`.
 - Stored records carry a schema version. A Durable Object that holds a running container keeps old Worker code after a deploy, so readers accept older versions.
 - No secret goes into argv or a log. Log tails are redacted with the same rules in the Worker and in the shell scripts.
-- One orb size per install. Amp sends no size in a job.
+- One default orb size per install. Amp sends the thread's orb type as `ORB_TYPE` on spawn (when the provider has orb types in Amp); `orbTypes` maps a type to a size for new orbs. A paused orb keeps its size.
 - Orb image: pinned to one Amp image digest. See [image/README.md](../image/README.md).
 
 ## Known limits

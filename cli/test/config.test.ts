@@ -219,3 +219,23 @@ describe("providerInstance", () => {
     );
   });
 });
+
+describe("orbTypes", () => {
+  it("CLI and Worker accept and reject the same orbTypes", () => {
+    const ok = { small: { vcpu: 2, memoryMib: 6144, diskMb: 20000 }, "gpu.l": "standard-4" };
+    expect(validateConfig({ orbTypes: ok }).orbTypes).toEqual(ok);
+    expect(workerParseConfig(workerConfigJson(validateConfig({ orbTypes: ok }))).orbTypes).toEqual(ok);
+    for (const bad of [
+      { "a b": "standard-1" },
+      { x: "lite" },
+      { x: { vcpu: 2, memoryMib: 1024, diskMb: 8000 } },
+    ]) {
+      expect(() => validateConfig({ orbTypes: bad })).toThrow(/^Failed: orbTypes/);
+      expect(() => workerParseConfig(JSON.stringify({ orbTypes: bad }))).toThrow(/^Failed: orbTypes/);
+    }
+  });
+  it("the example config parses with orbTypes", () => {
+    const text = readFileSync(new URL("../../cf-orbs.config.example.jsonc", import.meta.url), "utf8");
+    expect(parseConfigText(text).orbTypes).toEqual({});
+  });
+});

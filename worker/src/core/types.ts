@@ -14,6 +14,9 @@ export interface OpRequest {
   token?: string;
   /** AMP_URL (spawn only). */
   ampUrl?: string;
+  /** ORB_TYPE (spawn only): the orb type the thread picked. Unset when the Amp provider has no orb types,
+   * and from a dispatch.sh older than 0.2.8. */
+  orbType?: string;
 }
 
 export type OpPhase = "queued" | "running" | "succeeded" | "failed";
@@ -108,6 +111,8 @@ export interface OrbRecord {
    * spawn job from before the delete (Amp re-offers a claim) is refused, and a new spawn starts a new orb. */
   spawnTokenShas?: string[];
   dirtySince?: string; // first exec/bootstrap activity since last snapshot (for opt-in checkpoints)
+  /** ORB_TYPE of the last spawn, when Amp sent one. */
+  orbType?: string;
   updatedAt: string;
 }
 
@@ -169,6 +174,8 @@ export interface ProviderConfig {
   prewarm: number;
   /** "on-change": after a restore from a project snapshot, forget it when amp self-updated or the image changed. */
   projectSnapshotRefresh: ProjectSnapshotRefresh;
+  /** Amp orb type name (ORB_TYPE) → orb size. A new orb of a listed type gets that size; others get instance. */
+  orbTypes: Record<string, OrbInstanceSpec>;
 }
 
 export const DEFAULT_CONFIG: ProviderConfig = {
@@ -186,6 +193,7 @@ export const DEFAULT_CONFIG: ProviderConfig = {
   fastTmpfsGb: 0,
   prewarm: 2,
   projectSnapshotRefresh: "off",
+  orbTypes: {},
 };
 
 export const AMP_DEFAULT_IMAGE_REPO = "us-central1-docker.pkg.dev/amp-prod-0/amp-orb/amp-orb";

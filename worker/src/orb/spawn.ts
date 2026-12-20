@@ -177,6 +177,7 @@ async function spawnOnce(ctx: OrbContext, req: OpRequest, trace: SpawnTrace): Pr
     rec = fresh;
   }
   rec ??= newOrbRecord(orbId, ctx.config, now());
+  if (req.orbType !== undefined) rec.orbType = req.orbType;
   const prevState = rec.state;
 
   try {
@@ -421,7 +422,8 @@ async function startWithFallback(
   for (let attempt = 0; attempt < 2; attempt++) {
     if (ctx.deadline - ctx.clock.now() - SAFETY_MS <= 0)
       return { ok: false, error: deadlineError(ctx.orbId) };
-    const instance = plan.kind === "per-orb" ? plan.handle.instance : (rec.instance ?? ctx.config.instance);
+    // A per-orb disk keeps its size. A new disk gets the size of the thread's orb type (ORB_TYPE), if listed.
+    const instance = plan.kind === "per-orb" ? plan.handle.instance : newDiskInstance(ctx, rec, req, say);
     let image: string | undefined;
     if (plan.kind === "image") {
       image = ctx.container.images()[plan.imageKey];
@@ -703,6 +705,25 @@ function tail(s: string, n: number): string[] {
 
 function lastLine(r: { stdout: string; stderr: string }): string {
   return (tail(`${r.stdout}\n${r.stderr}`, 1)[0] ?? "").slice(0, 200);
+}
+
+/** Size for an orb that starts from the image or a project snapshot. */
+export function newDiskInstance(
+  ctx: OrbContext,
+  rec: OrbRecord,
+  req: OpRequest,
+  say: (s: string) => void,
+): OrbRecord["instance"] {
+  const t = req.orbType;
+  const types = ctx.config.orbTypes ?? {};
+  const spec = t !== undefined && Object.hasOwn(types, t) ? types[t] : undefined;
+  if (spec) {
+    say(`orb type ${t}: ${describeInstance(spec)}`);
+    return spec;
+  }
+  if (t !== undefined && Object.keys(types).length > 0)
+    say(`orb type ${t} is not in orbTypes in cf-orbs.config.jsonc; using the default instance`);
+  return rec.instance ?? ctx.config.instance;
 }
 
 export function describeInstance(i: OrbRecord["instance"]): string {

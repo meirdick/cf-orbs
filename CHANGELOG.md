@@ -6,6 +6,8 @@ All notable changes to cf-orbs are listed here. The format follows [Keep a Chang
 
 ### Added
 
+- Amp orb types. Amp now sends the type a thread picked as `ORB_TYPE` on spawn. Config `orbTypes` maps a type name to an orb size, for example `{"small": {"vcpu": 2, "memoryMib": 6144, "diskMb": 20000}, "large": "standard-4"}`. A new orb of a listed type gets that size; a paused orb keeps the size it started with; any other orb gets `instance`. Empty by default, so nothing changes until you set it. `dispatch.sh` sends the type; an older Worker ignores it, and a Worker with an older `dispatch.sh` uses `instance`. `cf-orbs status <orb>` shows the orb type.
+
 - README and AGENTS.md: Amp's Idle Orb Cleanup (off by default, 3-30 days). We recommend fewer than 30 days, because Cloudflare drops a snapshot 30 days after its last restore.
 
 ### Changed

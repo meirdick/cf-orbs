@@ -152,7 +152,7 @@ After the deploy, `init` checks that `/v1/health` answers, that `/v1/status` acc
 ## What you get
 
 - Orbs that run on your Cloudflare account. The repo checkout, build output and saved disks stay there.
-- One orb size per install. Default: 4 vCPU, 12 GiB memory, 20 GB disk. Set it with `init --vcpu` or in `cf-orbs.config.jsonc`.
+- One default orb size per install: 4 vCPU, 12 GiB memory, 20 GB disk. Set it with `init --vcpu` or in `cf-orbs.config.jsonc`. With Amp orb types, `orbTypes` gives each type its own size.
 - Pause and resume through disk snapshots, and Amp project snapshots for fast new threads.
 - A watchdog: it pauses an orb that stays awake longer than `maxAwakeHours` (default 12) and caps awake orbs at `maxRunning` (default 20).
 - `status`, `logs` and `doctor` commands. Every failure is one line: `Failed: <cause> — fix: <what to do>`.
@@ -179,7 +179,7 @@ Other things to know:
 - A paused orb can wake when somebody views its thread, with no new message. It pauses again later.
 - A snapshot is kept for 30 days after its last restore. An orb paused longer than that starts fresh, and Amp sets up the repo again.
 - After `cf-orbs upgrade` or a `deploy` with a new image digest, a paused orb restores but keeps the old disk content. `cf-orbs status <orb>` shows the disk image as old, with the current ref, until the orb is recreated; new orbs get the new image.
-- Each pause makes a new snapshot, and storage is billed. `cf-orbs snapshots prune` lists the old ones that no orb uses; `--yes` deletes them through `wrangler containers images delete` (works, but Cloudflare does not document it). `cf-orbs status` shows `prunable: N (X GB)`.
+- Each pause makes a new snapshot, and storage is billed. `cf-orbs snapshots prune` lists the old ones that no orb uses; `--yes` deletes them with [Cloudflare's snapshot API](https://developers.cloudflare.com/containers/guides/snapshots/#manage-snapshots), with the token of your wrangler login (or `CLOUDFLARE_API_TOKEN`, with Containers Write). Snapshots are incremental: Cloudflare does not delete a snapshot that a newer one builds on, so prune keeps the older snapshots of an orb that still has a disk. They go when the orb is deleted (Idle Orb Cleanup helps). Without an API token, prune falls back to `wrangler containers images delete` (not documented by Cloudflare). `cf-orbs status` shows `prunable: N (X GB)`, before that check.
 - Work done after the last pause can be lost if Cloudflare stops a container without warning. To limit that, set `checkpointMinutes` (15 or more) to snapshot awake orbs that have changes.
 - The restore is lazy. The first read of a large build cache after a wake is slower than later reads (about 230 MB/s).
 - A project snapshot goes stale after an Amp CLI release (each new thread then spends 4-5 s on the amp update) or after a `cf-orbs deploy` with a new image. With `projectSnapshotRefresh: "on-change"`, cf-orbs checks for this when a new thread starts from the snapshot. If it is stale, cf-orbs forgets the mapping (at most once per project per 24 h), so the next new thread boots the image and Amp runs setup.
@@ -237,6 +237,7 @@ The config is `cf-orbs.config.jsonc` in your project directory. Edit it, then ru
 | --- | --- | --- |
 | `name` | `cf-orbs` | Worker name. A second install needs another name |
 | `instance` | `{vcpu: 4, memoryMib: 12288, diskMb: 20000}` | Orb size: custom (1-4 vCPU, fractions allowed, at least 3 GiB per vCPU, up to 12 GiB, 8-20 GB disk) or `standard-1`..`standard-4`. `init --vcpu N` writes `{vcpu: N, memoryMib: N*3072, diskMb: 20000}` |
+| `orbTypes` | `{}` | Amp orb type name → orb size (same rules as `instance`). Add orb types to the provider in Amp; Amp sends the type a thread picked on each spawn. A new orb of a listed type gets that size, a paused orb keeps its size, and any other orb gets `instance`. Example: `{"small": {"vcpu": 2, "memoryMib": 6144, "diskMb": 20000}, "large": "standard-4"}` |
 | `maxRunning` | 20 | Cap on awake orbs. The next spawn fails with a clear message |
 | `maxAwakeHours` | 12 | The watchdog pauses an orb that is awake longer than this |
 | `checkpointMinutes` | 0 (off) | Snapshot an awake orb with changes every N minutes (15 or more) |
@@ -304,7 +305,7 @@ Other notes:
 
 - **Egress is open.** An orb can reach any host on the internet, the same as a laptop. There is no allowlist mode in v1.
 - Keep `debugExec` off. When it is on, the control token can run any command in any orb.
-- The container API cannot delete snapshots. Cloudflare keeps snapshot data for up to 30 days after the last restore, also after `cf-orbs uninstall`, unless `cf-orbs snapshots prune --yes` deletes it.
+- The container API in the Worker cannot delete snapshots; the CLI deletes them with Cloudflare's snapshot API. Cloudflare keeps snapshot data for up to 30 days after the last restore, also after `cf-orbs uninstall`, unless `cf-orbs snapshots prune --yes` deletes it.
 - The orb user has passwordless sudo (Amp's image needs it).
 
 To report a vulnerability, see [SECURITY.md](https://github.com/meirdick/cf-orbs/blob/main/SECURITY.md).
@@ -320,7 +321,7 @@ Known gaps:
 - Orb lost mid-turn: Amp spawns the orb again and the agent runs the failed tool call again. The disk is kept; running processes and shell state are lost.
 - Not tested yet: the provider on `lite` for more than a day without a restart or with more than 10 jobs at the same time, restore after the source image is deleted from the registry, the Desktop pane, and Docker inside an orb. Snapshot storage has no published price (beta).
 - Seen once: an orb's Durable Object reset during a long spawn wait. The op failed and Amp retried.
-- Limits: 4 vCPU, 12 GiB memory and 20 GB disk per orb at most (Amp-hosted orbs have 60 GB). One size per install.
+- Limits: 4 vCPU, 12 GiB memory and 20 GB disk per orb at most (Amp-hosted orbs have 60 GB).
 - Writes of new data are slower on the root disk; use `/mnt/fast` for caches (set `fastTmpfsGb`). See [docs/benchmarks.md](https://github.com/meirdick/cf-orbs/blob/main/docs/benchmarks.md#known-limits-measured).
 
 Both platforms are young: Amp self-hosted orbs shipped on Oct 22, 2026, and Container snapshots are in beta. Expect changes.

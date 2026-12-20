@@ -1,0 +1,23 @@
+# Checks that the Deploy to Cloudflare template repo (meirdick/cf-orbs-template) matches the cf-orbs
+# release on npm: wrangler pin, Worker source, dispatch.sh, provider and orb image. A failure means
+# button installs get old code: regenerate the template (CONTRIBUTING.md, Releases). Needs no secrets.
+name: Template check
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 7 * * *" # daily 07:41 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  template:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Template repo matches the npm release
+        run: scripts/check-template.sh latest

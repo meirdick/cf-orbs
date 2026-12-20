@@ -49,7 +49,7 @@ Snapshot storage has no published rate (beta) and is not in these numbers. Rates
 
 - Writes of new data to the root disk are slower: 512 MB with fsync takes 0.9 s with `hugePages`, 1.3 s without. Amp-hosted takes 0.6 s. Use `/mnt/fast` for caches (`fastTmpfsGb`): 0.06-0.21 s.
 - The first spawn on a new Cloudflare host pulls the 1.8 GB image (40-50 s), then it is cached. `prewarm` raises the chance of a host that has it.
-- Snapshot cost: a snapshot takes about 8 s plus 6 s per GB of changed data. Restore takes 0.6-1.3 s, then reads lazily at about 230 MB/s.
+- Snapshot cost: a snapshot takes about 8 s plus 6 s per GB of changed data. In the bench, restore took 0.6-1.3 s, then read lazily at about 230 MB/s. In real use the time until the container is ready varies much more: per-orb disk restores took from a few seconds to more than 90 s. cf-orbs waits up to 180 s for a restore (see [architecture](architecture.md#spawn)).
 
 ## Run the substrate bench
 

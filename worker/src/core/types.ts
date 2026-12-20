@@ -14,6 +14,9 @@ export interface OpRequest {
   token?: string;
   /** AMP_URL (spawn only). */
   ampUrl?: string;
+  /** ORB_TYPE (spawn only): the orb type the thread picked. Unset when the Amp provider has no orb types,
+   * and from a dispatch.sh older than 0.2.8. */
+  orbType?: string;
 }
 
 export type OpPhase = "queued" | "running" | "succeeded" | "failed";
@@ -71,6 +74,8 @@ export interface SpawnEntry {
 
 /** OrbRecord.spawns keeps this many entries, oldest first. */
 export const SPAWN_HISTORY = 10;
+/** OrbRecord.spawnTokenShas keeps this many token hashes. */
+export const SPAWN_TOKEN_HISTORY = 20;
 
 /** Any Cloudflare Containers instance size. "lite" (1/16 vCPU, 256 MiB) is used only by the provider container. */
 export type InstanceSpec =
@@ -101,8 +106,19 @@ export interface OrbRecord {
   lastSpawnMs?: number; // wall time of last successful spawn op
   lastWakeSource?: WakeSource;
   spawns?: SpawnEntry[]; // last SPAWN_HISTORY spawn ops, successful or not, oldest first
-  deletedAt?: string; // tombstone
+  deletedAt?: string; // tombstone: the orb was deleted; a spawn with a new token starts a new orb
+  /** First 16 hex of sha256(ORB_TOKEN) of the last SPAWN_TOKEN_HISTORY spawn jobs. Kept through a delete, so a
+   * spawn job from before the delete (Amp re-offers a claim) is refused, and a new spawn starts a new orb. */
+  spawnTokenShas?: string[];
   dirtySince?: string; // first exec/bootstrap activity since last snapshot (for opt-in checkpoints)
+  /**
+   * Set when a warm orb went awake again because its executor saw a new message, with no spawn. Amp thinks the
+   * orb is paused and may never send another pause, so the alarm pauses it after WARM_WAKE_IDLE_MS with no new
+   * message. Cleared by a spawn, a pause or a stop.
+   */
+  wokeWithoutSpawn?: string;
+  /** ORB_TYPE of the last spawn, when Amp sent one. */
+  orbType?: string;
   updatedAt: string;
 }
 
@@ -164,6 +180,8 @@ export interface ProviderConfig {
   prewarm: number;
   /** "on-change": after a restore from a project snapshot, forget it when amp self-updated or the image changed. */
   projectSnapshotRefresh: ProjectSnapshotRefresh;
+  /** Amp orb type name (ORB_TYPE) → orb size. A new orb of a listed type gets that size; others get instance. */
+  orbTypes: Record<string, OrbInstanceSpec>;
 }
 
 export const DEFAULT_CONFIG: ProviderConfig = {
@@ -175,12 +193,13 @@ export const DEFAULT_CONFIG: ProviderConfig = {
   inactivityTimeoutMinutes: 15,
   alarmSeconds: 60,
   images: {},
-  ampImageDigest: "sha256:378c5e2188f00960eca36dc806aa04e1cacd92c2341665bcdf4692326c462d6d",
+  ampImageDigest: "sha256:2ff63be63230b6dcf6637cb2b05c14a53c0c961fc5a16776bdfc0b3747e8952a",
   debugExec: false,
   hugePages: true,
   fastTmpfsGb: 0,
   prewarm: 2,
   projectSnapshotRefresh: "off",
+  orbTypes: {},
 };
 
 export const AMP_DEFAULT_IMAGE_REPO = "us-central1-docker.pkg.dev/amp-prod-0/amp-orb/amp-orb";
@@ -188,7 +207,6 @@ export const SNAPSHOT_TTL_MS = 30 * 24 * 3600_000; // Cloudflare: 30 days from c
 export const PROJECT_MAP_TTL_MS = 72 * 3600_000; // Amp reuses a project snapshot id for up to 72 h
 /** projectSnapshotRefresh forgets at most one project snapshot per project in this window. */
 export const STALE_FORGET_INTERVAL_MS = 24 * 3600_000;
-export const TOMBSTONE_TTL_MS = 7 * 24 * 3600_000;
 export const JOB_DEADLINE_MS = 4.5 * 60_000; // dispatch gives up at 4 min 30 s; Amp's limit is 5 min
 
 /** Prewarm (config prewarm): at most this many instances per run. */

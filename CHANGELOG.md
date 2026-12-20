@@ -4,6 +4,34 @@ All notable changes to cf-orbs are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-19
+
+### Added
+
+- `cf-orbs usage [--month YYYY-MM] [--orbs N|all] [--amp]`: what this install used on Cloudflare in a month, and a cost estimate at list price. It reads Cloudflare's GraphQL analytics: container memory, disk, CPU and egress for the orb containers (per orb, by the `orb` label) and the provider container, Durable Object requests and duration, Worker requests, and the snapshots kept now. Usage is actual; every dollar figure is an estimate. The account allowances are not subtracted, because other apps share them. Cloudflare keeps container analytics for about 32 days, so an older month comes back partly, with a note. `--amp` runs `amp usage --details` and adds Amp's recorded cost and orb runtime for the threads that ran on this provider. Amp lists self-hosted orb compute as free. Works with a wrangler OAuth login.
+- Amp orb types. Amp now sends the type a thread picked as `ORB_TYPE` on spawn. Config `orbTypes` maps a type name to an orb size, for example `{"small": {"vcpu": 2, "memoryMib": 6144, "diskMb": 20000}, "large": "standard-4"}`. A new orb of a listed type gets that size; a paused orb keeps the size it started with; any other orb gets `instance`. Empty by default, so nothing changes until you set it. `dispatch.sh` sends the type; an older Worker ignores it, and a Worker with an older `dispatch.sh` uses `instance`. `cf-orbs status <orb>` shows the orb type.
+
+- README and AGENTS.md: Amp's Idle Orb Cleanup (off by default, 3-30 days). We recommend fewer than 30 days, because Cloudflare drops a snapshot 30 days after its last restore.
+
+### Changed
+
+- Maintainers: Renovate config (`renovate.json`) for npm, GitHub Actions, the provider base image, the Amp CLI version, the Amp orb image digest (in every file that must match `image/Dockerfile`) and `WRANGLER_PIN`. The `Docker tests` workflow also runs on PRs that touch the orb image.
+- Maintainers: `scripts/check-template.sh` and a daily `Template check` workflow compare the Deploy to Cloudflare template repo with the npm release. The template pinned wrangler 4.156.0 while 0.2.7 pins 4.174.0.
+- `cf-orbs snapshots prune --yes` deletes with Cloudflare's snapshot API (`DELETE /accounts/<id>/containers/snapshots/<id>`, changelog 2026-12-08), not through the undocumented image-tag path. It takes the token of the wrangler login (`wrangler auth token`), or `CLOUDFLARE_API_TOKEN`. It lists the snapshots first: Cloudflare snapshots are incremental, so it deletes children before parents and keeps a snapshot that a kept one builds on. A delete that answers 202 is repeated until it is done (up to 60 s), 404 counts as gone, 409 (in use, or has children) is kept and reported. Without a usable API token it falls back to the old path, with a warning.
+- New installs build the orb image from Amp orb image `sha256:2ff63be6…` (2026-12-19; was `sha256:378c5e21…`). `init` writes `image/Dockerfile` only once, so an existing install keeps its pin. To move it, run `npx cf-orbs@latest upgrade`: with no `--digest`, `upgrade` now moves to the digest the CLI pins. It keeps the old image key, so paused orbs and project snapshots still restore. The new Amp image is Debian 13, so `image/Dockerfile` now pins `tini=0.19.0-3+b8`. `upgrade` to the CLI's digest moves that pin too; with your own `--digest`, change the tini pin by hand if the build fails with `Version '0.19.0-1+b3' for 'tini' was not found`.
+- `deploy` sends the Worker the Amp image digest that `image/Dockerfile` pins. Before, it sent `ampImageDigest` from the config or the CLI default, so a CLI update changed the digest in the Worker's log lines and `ORB_IMAGE` notes while the image stayed on the old pin.
+- The provider image pins Amp CLI 0.0.1797681644-gfa46c7 (was 0.0.1793390435-g08e9ec).
+
+### Fixed
+
+- Orbs ran up to `maxAwakeHours` (12 h by default) after Amp paused them, and Cloudflare billed the whole time. A warm orb whose Amp executor saw a new message went awake again with no spawn. Amp had already sent its pause and sent no other, so only `maxAwakeHours` stopped the orb. On a real install, Cloudflare ran the orbs about 4 times longer than Amp's orb runtime for the same threads, and many orbs stopped after exactly 12 h with `awake longer than maxAwakeHours`. The message counter also grew when the thread had no new message. Now an orb that woke this way pauses itself (snapshot, then stop) after 30 min with no new message. A spawn or a pause from Amp ends the check. An orb that Amp woke with a spawn is not affected: Amp pauses it as before. A Durable Object that holds a running container keeps the old code until it stops, so the fix reaches each orb after its next stop.
+- A slow snapshot restore failed the spawn after 90 s with `container did not become ready in 90 s`, although the job had about 3 min more. A restore now gets up to 180 s, and the wait stops 60 s before the job deadline to leave time for the bootstrap and the connect. A start from the image keeps 90 s. During the wait the setup log gets a `still restoring the disk: <n> s of up to 180 s` line every 20 s, and the run slot stays held. If the restore is still not ready, the error says so: `snapshot restore was not ready in 180 s (slow on Cloudflare); the orb disk is kept`. The orb stays paused with its disk; retry the message. Real restores took from a few seconds to more than 90 s; the docs said 0.6-1.3 s (that is the bench number).
+- A thread whose orb Amp deleted could not get a new orb for 7 days. Amp's Idle Orb Cleanup and orb swap send `delete`, and the next message sends `spawn` with the same orb id. cf-orbs refused that spawn with `orb was deleted at …`. Now a spawn with a new token starts a new orb (from the image, or from the project snapshot). A spawn job from before the delete still fails: the tombstone keeps the hashes of the last 20 spawn tokens, and Amp mints a new token for each spawn.
+
+### Security
+
+- Dev dependencies only (nothing in the published CLI): vitest 3 → 5.1.2 and vite 7.3.7 → 8.4.4. `npm audit` reported critical advisories in vite (GHSA-p4f5-76q4-ffq7) and tinypool (GHSA-5gmw-xhrv-c9v3, GHSA-85c8-ppgw-ccpr), and a moderate one in @vitest/mocker. It now finds 0. The lockfile is written with Node 22's npm, and `npm ci` passes on Node 22.
+
 ## [0.2.7] - 2026-12-16
 
 ### Added
@@ -198,7 +226,8 @@ First public release.
 - Once in M1, an `OrbSession` reset during the connect wait (the op ended as failed). Cause not yet found; the API now logs 5xx causes.
 - Amp does not show dispatch progress lines in the thread setup log. Use `cf-orbs logs <orb>`.
 
-[Unreleased]: https://github.com/meirdick/cf-orbs/compare/v0.2.7...HEAD
+[Unreleased]: https://github.com/meirdick/cf-orbs/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/meirdick/cf-orbs/compare/v0.2.7...v0.3.0
 [0.2.7]: https://github.com/meirdick/cf-orbs/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/meirdick/cf-orbs/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/meirdick/cf-orbs/compare/v0.2.4...v0.2.5

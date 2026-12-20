@@ -203,6 +203,7 @@ export function renderOrb(status: unknown, now = Date.now()): string {
     ["image key", str(orb.imageKey)],
     ["disk image", diskImageText(s)],
     ["instance", str(orb.instance)],
+    ...(orb.orbType ? ([["orb type", str(orb.orbType)]] as [string, string][]) : []),
     ["awake since", orb.awakeSince ? `${str(orb.awakeSince)} (${fmtAge(String(orb.awakeSince), now)})` : "-"],
     ["last wake source", str(orb.lastWakeSource)],
     ["last spawn", orb.lastSpawnMs === undefined ? "-" : `${(Number(orb.lastSpawnMs) / 1000).toFixed(1)} s`],

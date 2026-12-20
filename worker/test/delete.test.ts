@@ -36,17 +36,60 @@ describe("runDelete (D13)", () => {
     expect(h.fake.destroyCount).toBe(1);
   });
 
-  it("spawn after delete fails", async () => {
+  it("spawn after delete with a new token starts a new orb (idle orb cleanup, orb swap)", async () => {
     const h = makeOrbCtx();
-    await runDelete(h.ctx);
-    const r = await runSpawn(h.newOp(), spawnReq);
-    expect(!r.ok && r.error).toMatch(/^Failed: orb was deleted at /);
+    await runSpawn(h.newOp(), spawnReq);
+    await runPause(h.newOp(), { op: "pause" });
+    await runDelete(h.newOp());
+    h.clock.advance(60_000);
+    const r = await runSpawn(h.newOp(), { op: "spawn", token: "tok-new-999" });
+    expect(r).toMatchObject({ ok: true, source: "image" });
+    const rec = await orb(h);
+    expect(rec.deletedAt).toBeUndefined();
+    expect(rec.state).toBe("awake");
+    expect(h.lines.some((l) => /deleted at .*starting a new orb/.test(l))).toBe(true);
   });
 
-  it("spawn after the 7 d tombstone expires starts a new orb", async () => {
+  it("spawn after delete with a new token uses ORB_SNAPSHOT_ID like a new orb", async () => {
     const h = makeOrbCtx();
-    await runDelete(h.ctx);
-    h.clock.advance(8 * 24 * 3600_000);
+    await runSpawn(h.newOp(), spawnReq);
+    await runPause(h.newOp(), { op: "pause", snapshotId: "snap-p" });
+    await runDelete(h.newOp());
+    const r = await runSpawn(h.newOp(), { op: "spawn", token: "tok-new-999", snapshotId: "snap-p" });
+    expect(r).toMatchObject({ ok: true, source: "project-snapshot" });
+  });
+
+  it("a spawn job from before the delete (same token) is refused and starts nothing", async () => {
+    const h = makeOrbCtx();
+    await runSpawn(h.newOp(), spawnReq);
+    await runDelete(h.newOp());
+    const starts = h.fake.startCount;
+    const r = await runSpawn(h.newOp(), spawnReq);
+    expect(!r.ok && r.error).toMatch(/^Failed: spawn job from before the delete at \d{4}-.* — fix: /);
+    expect(h.fake.startCount).toBe(starts);
+    expect((await orb(h)).deletedAt).toBeDefined();
+  });
+
+  it("a later delete still refuses old tokens from before the first delete", async () => {
+    const h = makeOrbCtx();
+    await runSpawn(h.newOp(), spawnReq);
+    await runDelete(h.newOp());
+    await runSpawn(h.newOp(), { op: "spawn", token: "tok-new-999" });
+    await runDelete(h.newOp());
+    for (const token of ["tok-123456", "tok-new-999"]) {
+      const r = await runSpawn(h.newOp(), { op: "spawn", token });
+      expect(r.ok).toBe(false);
+    }
+    expect(await runSpawn(h.newOp(), { op: "spawn", token: "tok-third-1" })).toMatchObject({ ok: true });
+  });
+
+  it("a tombstone from older code (no token hashes) lets any spawn start a new orb", async () => {
+    const h = makeOrbCtx();
+    await runSpawn(h.newOp(), spawnReq);
+    await runDelete(h.newOp());
+    const rec = await orb(h);
+    delete rec.spawnTokenShas;
+    await h.kv.put("orb", rec);
     expect(await runSpawn(h.newOp(), spawnReq)).toMatchObject({ ok: true, source: "image" });
   });
 

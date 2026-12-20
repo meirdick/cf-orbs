@@ -4,11 +4,17 @@
   // Worker name. A second install (for example another orb size) needs another name.
   "name": "cf-orbs",
 
-  // Orb size. One size per install: Amp sends no size to the provider.
+  // Orb size. The default for every orb, and for an Amp orb type not listed in orbTypes.
   // Custom: vcpu 1-4 (fractions allowed), memoryMib up to 12288 and at least 3072 per vCPU, diskMb 8000-20000.
   // Or a named type: "standard-1" .. "standard-4". "lite" and "basic" are too small for the orb image.
   // Default 4 vCPU, 12 GiB, 20 GB. `cf-orbs init --vcpu N` writes N vCPU, N x 3 GiB, 20 GB (--vcpu 2 is cheaper).
   "instance": { "vcpu": 4, "memoryMib": 12288, "diskMb": 20000 },
+
+  // Amp orb types (Amp -> Settings -> Orbs -> your provider -> orb types) -> orb size, same rules as instance.
+  // Amp sends the type a thread picked as ORB_TYPE. A new orb of a listed type gets that size; a paused orb
+  // keeps the size it started with. Empty (default): every orb gets instance.
+  // Example: { "small": { "vcpu": 2, "memoryMib": 6144, "diskMb": 20000 }, "large": "standard-4" }
+  "orbTypes": {},
 
   // Cap on awake orbs. Spawn number maxRunning + 1 fails with a clear message.
   "maxRunning": 20,
@@ -70,6 +76,7 @@
   // "alarmSeconds": 60,
 
   // Digest of the Amp orb image the "orb" image is built from. Used for log lines only.
+  // `cf-orbs deploy` sends the digest that image/Dockerfile pins, so you do not need to set it.
   // Must look like sha256:<64 hex digits>.
-  // "ampImageDigest": "sha256:378c5e2188f00960eca36dc806aa04e1cacd92c2341665bcdf4692326c462d6d"
+  // "ampImageDigest": "sha256:2ff63be63230b6dcf6637cb2b05c14a53c0c961fc5a16776bdfc0b3747e8952a"
 }

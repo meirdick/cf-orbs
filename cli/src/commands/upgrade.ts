@@ -1,4 +1,5 @@
-// cf-orbs upgrade --digest sha256:<hex>: move the orb image to a new Amp orb image digest.
+// cf-orbs upgrade [--digest sha256:<hex>]: move the orb image to a new Amp orb image digest.
+// Without --digest it moves to the digest this CLI version pins (DEFAULT_CONFIG.ampImageDigest).
 // Keeps the old image buildable as key orb-<short> (image/orb-<short>.Dockerfile + images entry), because paused orbs
 // and project snapshots stay tied to the image they were taken from. Then deploys unless --no-deploy.
 import { existsSync } from "node:fs";
@@ -9,19 +10,20 @@ import { flagBool, flagString } from "../args.js";
 import {
   AMP_DEFAULT_IMAGE_REPO,
   CONFIG_FILE,
+  DEFAULT_CONFIG,
   loadConfig,
   parseConfigText,
   setTopLevelJsonc,
+  TINI_PIN,
 } from "../config.js";
 import type { Ctx } from "../context.js";
 import { CliError } from "../errors.js";
-import { materialize, readState, requireControlToken, writeWranglerConfig } from "../project.js";
+import { AMP_FROM_RE, materialize, readState, requireControlToken, writeWranglerConfig } from "../project.js";
 import { deployProject, restartProviderAfterDeploy, startPrewarm } from "./deploy.js";
 import { AMP_CACHE_STEPS } from "./snapshots.js";
 
 const DIGEST_RE = /^sha256:[0-9a-f]{64}$/;
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
-const FROM_RE = new RegExp(`^(\\s*FROM\\s+${escapeRe(AMP_DEFAULT_IMAGE_REPO)}@)(sha256:[0-9a-f]{64})`, "m");
+const FROM_RE = AMP_FROM_RE;
 
 export type UpgradePlan =
   | { noop: true; digest: string }
@@ -36,8 +38,16 @@ export type UpgradePlan =
       configText: string;
     };
 
-/** Pure: compute the new Dockerfile and config text. */
-export function planUpgrade(dockerfile: string, configText: string, newDigest: string): UpgradePlan {
+/**
+ * Pure: compute the new Dockerfile and config text. With tiniPin (an upgrade to the digest this CLI pins), the
+ * `tini=<version>` pin moves too: the Amp image went from Debian 12 to 13, and the old tini version is gone.
+ */
+export function planUpgrade(
+  dockerfile: string,
+  configText: string,
+  newDigest: string,
+  tiniPin?: string,
+): UpgradePlan {
   if (!DIGEST_RE.test(newDigest))
     throw new CliError(
       `--digest must look like sha256:<64 hex>, got ${newDigest}`,
@@ -65,7 +75,10 @@ export function planUpgrade(dockerfile: string, configText: string, newDigest: s
     newDigest,
     oldKey,
     oldDockerfileName: `${oldKey}.Dockerfile`,
-    dockerfile: dockerfile.replace(FROM_RE, `$1${newDigest}`),
+    dockerfile: (() => {
+      const d = dockerfile.replace(FROM_RE, `$1${newDigest}`);
+      return tiniPin ? d.replace(/\btini=[0-9][^\s\\]*/g, `tini=${tiniPin}`) : d;
+    })(),
     oldDockerfile: dockerfile,
     configText: text,
   };
@@ -73,9 +86,8 @@ export function planUpgrade(dockerfile: string, configText: string, newDigest: s
 
 export async function upgradeCommand(ctx: Ctx): Promise<number> {
   const { ui, paths } = ctx;
-  const digest = flagString(ctx.args, "digest");
-  if (!digest)
-    throw new CliError("no --digest given", "pass --digest sha256:<64 hex> of the new Amp orb image");
+  // No --digest: the Amp orb image this CLI version pins (new installs get it too).
+  const digest = flagString(ctx.args, "digest") ?? DEFAULT_CONFIG.ampImageDigest;
   let dockerfile: string;
   let configText: string;
   try {
@@ -87,7 +99,12 @@ export async function upgradeCommand(ctx: Ctx): Promise<number> {
       "run cf-orbs init first, or pass --dir <project dir>",
     );
   }
-  const p = planUpgrade(dockerfile, configText, digest);
+  const p = planUpgrade(
+    dockerfile,
+    configText,
+    digest,
+    digest === DEFAULT_CONFIG.ampImageDigest ? TINI_PIN : undefined,
+  );
   if (p.noop) {
     ui.out(`image/Dockerfile already uses ${p.digest}; nothing to do.`);
     ui.result({ ok: true, changed: false });

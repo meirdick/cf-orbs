@@ -28,10 +28,14 @@ export interface ProviderConfig {
   fastTmpfsGb: number;
   prewarm: number;
   projectSnapshotRefresh: ProjectSnapshotRefresh;
+  orbTypes: Record<string, OrbInstanceSpec>;
 }
 
 /** Copy of worker/src/core/types.ts ProjectSnapshotRefresh. */
 export type ProjectSnapshotRefresh = "off" | "on-change";
+
+/** The tini version image/Dockerfile pins for DEFAULT_CONFIG.ampImageDigest (Debian 13). upgrade writes it. */
+export const TINI_PIN = "0.19.0-3+b8";
 
 /** Copy of worker/src/core/types.ts DEFAULT_CONFIG. */
 export const DEFAULT_CONFIG: ProviderConfig = {
@@ -43,12 +47,13 @@ export const DEFAULT_CONFIG: ProviderConfig = {
   inactivityTimeoutMinutes: 15,
   alarmSeconds: 60,
   images: {},
-  ampImageDigest: "sha256:378c5e2188f00960eca36dc806aa04e1cacd92c2341665bcdf4692326c462d6d",
+  ampImageDigest: "sha256:2ff63be63230b6dcf6637cb2b05c14a53c0c961fc5a16776bdfc0b3747e8952a",
   debugExec: false,
   hugePages: true,
   fastTmpfsGb: 0,
   prewarm: 2,
   projectSnapshotRefresh: "off",
+  orbTypes: {},
 };
 
 /** Same as worker MAX_PREWARM: throwaway instances per deploy. */
@@ -369,6 +374,26 @@ export function validateFastTmpfs(v: unknown, instance: OrbInstanceSpec): number
   return n;
 }
 
+/** Same as worker ORB_TYPE_RE: Amp orb type names. */
+export const ORB_TYPE_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
+
+/** orbTypes: {"<Amp orb type>": instance}. Same rules as the worker. */
+export function validateOrbTypes(v: unknown): Record<string, OrbInstanceSpec> {
+  if (!isObj(v)) fail(`orbTypes must be an object of Amp orb type name → instance, got ${JSON.stringify(v)}`);
+  const out: Record<string, OrbInstanceSpec> = {};
+  for (const [name, spec] of Object.entries(v)) {
+    if (!ORB_TYPE_RE.test(name))
+      fail(`orbTypes key ${JSON.stringify(name)} must be letters, digits, '.', '_' or '-' (max 64)`);
+    try {
+      out[name] = validateInstance(spec);
+    } catch (e) {
+      if (e instanceof CliError) throw new CliError(`orbTypes.${name}: ${e.cause_}`, e.fix);
+      throw e;
+    }
+  }
+  return out;
+}
+
 /** Validate a parsed config object. Missing fields take defaults. Unknown keys fail (catches typos). */
 export function validateConfig(raw: unknown): CfOrbsConfig {
   if (raw === undefined || raw === null) return structuredClone(DEFAULT_CLI_CONFIG);
@@ -430,7 +455,12 @@ export function validateConfig(raw: unknown): CfOrbsConfig {
       fail(`hugePages must be true or false, got ${JSON.stringify(raw.hugePages)}`);
     out.hugePages = raw.hugePages;
   }
-  if (raw.fastTmpfsGb !== undefined) out.fastTmpfsGb = validateFastTmpfs(raw.fastTmpfsGb, out.instance);
+  if (raw.orbTypes !== undefined) out.orbTypes = validateOrbTypes(raw.orbTypes);
+  if (raw.fastTmpfsGb !== undefined) {
+    let min = out.instance;
+    for (const t of Object.values(out.orbTypes)) if (instanceMemoryMib(t) < instanceMemoryMib(min)) min = t;
+    out.fastTmpfsGb = validateFastTmpfs(raw.fastTmpfsGb, min);
+  }
   if (raw.prewarm !== undefined) out.prewarm = num(raw.prewarm, "prewarm", 0, MAX_PREWARM);
   if (raw.projectSnapshotRefresh !== undefined) {
     const v = raw.projectSnapshotRefresh;

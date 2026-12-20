@@ -84,6 +84,32 @@ export function validateSnapshotRefresh(v: unknown): ProjectSnapshotRefresh {
   fail(`projectSnapshotRefresh must be "off" or "on-change", got ${JSON.stringify(v)}`);
 }
 
+/** Amp orb type names: what members pick in Amp and what ORB_TYPE carries. */
+export const ORB_TYPE_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
+
+/** orbTypes: {"<Amp orb type>": instance}. Each size follows the instance rules. */
+export function validateOrbTypes(v: unknown): Record<string, OrbInstanceSpec> {
+  if (!isObj(v)) fail(`orbTypes must be an object of Amp orb type name → instance, got ${JSON.stringify(v)}`);
+  const out: Record<string, OrbInstanceSpec> = {};
+  for (const [name, spec] of Object.entries(v)) {
+    if (!ORB_TYPE_RE.test(name))
+      fail(`orbTypes key ${JSON.stringify(name)} must be letters, digits, '.', '_' or '-' (max 64)`);
+    try {
+      out[name] = validateInstance(spec);
+    } catch (e) {
+      throw new Error(String((e as Error).message).replace(/^Failed: /, `Failed: orbTypes.${name}: `));
+    }
+  }
+  return out;
+}
+
+/** The smallest memory of the default size and every orb type, for fastTmpfsGb. */
+function smallestInstance(c: ProviderConfig): OrbInstanceSpec {
+  let min = c.instance;
+  for (const t of Object.values(c.orbTypes)) if (instanceMemoryMib(t) < instanceMemoryMib(min)) min = t;
+  return min;
+}
+
 export function parseConfig(envValue: string | undefined): ProviderConfig {
   const base = structuredClone(DEFAULT_CONFIG);
   if (envValue === undefined || envValue.trim() === "") return base;
@@ -123,7 +149,9 @@ export function parseConfig(envValue: string | undefined): ProviderConfig {
     if (typeof raw.hugePages !== "boolean") fail("hugePages must be true or false");
     out.hugePages = raw.hugePages;
   }
-  if (raw.fastTmpfsGb !== undefined) out.fastTmpfsGb = validateFastTmpfs(raw.fastTmpfsGb, out.instance);
+  if (raw.orbTypes !== undefined) out.orbTypes = validateOrbTypes(raw.orbTypes);
+  if (raw.fastTmpfsGb !== undefined)
+    out.fastTmpfsGb = validateFastTmpfs(raw.fastTmpfsGb, smallestInstance(out));
   if (raw.prewarm !== undefined) out.prewarm = num(raw.prewarm, "prewarm", 0, MAX_PREWARM);
   if (raw.projectSnapshotRefresh !== undefined)
     out.projectSnapshotRefresh = validateSnapshotRefresh(raw.projectSnapshotRefresh);

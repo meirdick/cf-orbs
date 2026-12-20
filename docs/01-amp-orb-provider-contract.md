@@ -57,8 +57,9 @@ The provider runs the dispatch program **once per job, with no arguments**. The 
 | `ORB_SNAPSHOT_ID` | The project snapshot to boot from on `spawn`, or to save on `pause`. Unset when the job has none |
 | `ORB_TOKEN` | `spawn` only. A short-lived credential that authorizes this orb's connection to its thread. Pass it into the orb. Amp mints it for **one** spawn and it expires: never store or reuse it (`amp` binary strings). M0: a bad token fails with `Error: ORB_TOKEN was rejected by Amp. It is minted for one spawn job and expires after 15 minutes` |
 | `AMP_URL` | `spawn` only. The Amp server to connect to when it is not ampcode.com. Pass it into the orb with the token |
+| `ORB_TYPE` | `spawn` only. The name of the orb type the thread picked. Unset when the provider has no orb types (added by Amp after 2026-10-30; seen in the docs 2026-12-19) |
 
-**No size reaches dispatch.** No variable carries the Amp orb size. One provider = one size. Amp's Kubernetes chart says: "One size per cluster; every Amp size gets it." (`bundle.zip`, "Chart values")
+**Orb types (revised 2026-12-19).** In 2026-10 no variable carried a size, so one provider had one size. Now a provider can have **orb types** in Amp. A type's name is what members pick, what `amp --orb-size` takes, and what the dispatch program gets as `ORB_TYPE`. The name cannot change once saved. The default type is used when a thread picks the provider without a type. A thread keeps its type until its owner swaps the orb (a swap sends `delete`, then the next message sends `spawn` with the new type). The provider decides what each type gets. cf-orbs maps types to sizes with `orbTypes` (from 0.2.8). ([orb types](https://ampcode.com/docs/orbs/self-hosted))
 
 ### Operation semantics
 
@@ -78,6 +79,7 @@ When each operation comes ([when an orb pauses](https://ampcode.com/docs/orbs/si
 
 - **Archive** of a thread sends `pause`, not `delete`.
 - **Delete** of a thread sends `delete`.
+- **Idle Orb Cleanup** and **orb swap** send `delete` too, but the thread stays. The next message sends `spawn` with the **same** `ORB_ID`, and Amp restores the thread's Git work into the new orb. (Revised 2026-12-19, [idle orb cleanup](https://ampcode.com/docs/orbs/self-hosted#idle-orb-cleanup).) So a delete is not the end of an `ORB_ID`. cf-orbs (from 0.2.8) keeps a tombstone with the hashes of the last 20 spawn tokens. A spawn with one of those tokens is a re-offered job from before the delete and fails. A spawn with a new token starts a new orb. Before 0.2.8, cf-orbs refused every spawn for 7 days after a delete.
 - **Idle pause** comes when the agent is idle for 5 min AND there is no interaction for 20 min.
 - Observed (M0, M1): the idle `pause` came about 20-25 min after the agent finished. A Terminal interaction resets the idle clock. A paused orb can get a `spawn` with no new message, likely when someone views the thread (M0: a `spawn` 5 min after an idle pause, with no user action). So a paused orb can wake and then pause again, and each cycle costs a restore and a snapshot.
 
@@ -120,7 +122,7 @@ Measured facts about the default amd64 image (local `docker image inspect`, 2026
 | Fact | Value |
 | --- | --- |
 | Size | ~1.78 GB compressed, ~3.7 GB unpacked, 31 layers. Docker shows 6.17 GB because it counts layers twice |
-| Base | Debian 12 |
+| Base | Debian 12 (Debian 13 from image `sha256:2ff63be6…`, 2026-12-19: tini moved from `0.19.0-1+b3` to `0.19.0-3+b8`) |
 | User | `user`, uid:gid 1000:1000 |
 | Entrypoint / Cmd | Entrypoint null, Cmd `python3` (exits at once with no TTY) |
 | Init | **No init binary** in the image |
@@ -201,5 +203,5 @@ Timeouts and hooks ([customizing](https://ampcode.com/docs/orbs/customizing)):
 5. The 5-minute, idempotent requirements drive the design. Snapshot timing must fit the budget. Every operation must tolerate replays and partial failure, because Amp re-offers a claim after 30 s without a heartbeat and re-issues failed spawns. `ORB_TOKEN` changes on every spawn: pass it in the exec env only, never write it to disk.
 6. Spawn precedence: (1) container running → reuse it; (2) per-orb snapshot handle, not expired → restore it; (3) no orb record and `ORB_SNAPSHOT_ID` maps to a live handle in `Registry` → restore it; (4) else start from the image. An `ORB_SNAPSHOT_ID` on an orb with its own handle is ignored (logged), so a thread never rewinds to its setup state.
 7. Images: Cloudflare rejects external registry refs, so the orb image is `image/Dockerfile` `FROM` the digest-pinned `amp-orb`, plus `tini` as init and `CMD ["sleep","infinity"]` (the base `python3` Cmd exits and the base has no init). Named image key `orb`. Any `ORB_IMAGE` ref to `…/amp-orb/amp-orb` maps to `orb`; other refs must be listed in `cf-orbs.config.jsonc`, else spawn fails with a clear error. Snapshots are tied to the image they came from, so image keys stay while a live snapshot uses them.
-8. One size per provider. No size reaches dispatch, so two sizes need two installs or two provider tokens. A project snapshot is keyed per Amp size, which matches this.
+8. One default size per provider. Revised 2026-12-19: Amp now sends `ORB_TYPE`, and `orbTypes` in the config maps a type to a size for new orbs. A project snapshot is keyed per Amp size or type, so a project snapshot restores at the size of its type.
 9. Portals and Terminal need nothing extra, because Amp Tunnel is outbound from the orb. v1 orbs have open egress, so WSS to `tunnel.ampcode.com` is not blocked. M0 confirmed the connection: from a Cloudflare container with open egress, `amp orb bootstrap` connected, the agent edited files, and the files survived pause and re-spawn. Still open: the Terminal pane and a long WSS soak. The Desktop pane is untested in v1 (it needs `/dev/shm` larger than 64 MB).

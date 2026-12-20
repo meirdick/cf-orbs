@@ -26,6 +26,18 @@ export const BOOTSTRAP_DEAD_MS = 10 * 60_000;
 /** After this many failed self-pauses the container is stopped without a snapshot (cost guard). */
 export const MAX_SELF_PAUSE_FAILURES = 3;
 const DAY_MS = 24 * 3600_000;
+/**
+ * An orb that went awake from warm with no spawn is paused after this long with no new message. Amp sent its
+ * pause already and may not send another, so without this the orb runs until maxAwakeHours.
+ */
+export const WARM_WAKE_IDLE_MS = 30 * 60_000;
+/** Message count (STATUS_SH "use") and when it last changed, for an orb that woke without a spawn. */
+export const USE_SEEN_KEY = "useSeen";
+
+interface UseSeen {
+  use: string;
+  at: string;
+}
 
 interface SelfPauseFailures {
   awakeSince?: string;
@@ -91,6 +103,7 @@ export async function runAlarm(ctx: OrbContext): Promise<{ rearmInMs: number | n
 }
 
 function clearAwake(rec: OrbRecord): void {
+  rec.wokeWithoutSpawn = undefined;
   rec.awakeSince = undefined;
   rec.warmUntil = undefined;
   rec.bootstrapTokenSha = undefined;
@@ -121,9 +134,13 @@ async function warmTick(ctx: OrbContext, rec: OrbRecord): Promise<{ rearmInMs: n
       rec.warmUntil = undefined;
       rec.lastWakeSource = "warm";
       rec.dirtySince ??= at;
+      rec.wokeWithoutSpawn = at;
       await saveOrb(ctx.kv, rec, at);
       await ctx.kv.delete(WARM_USE_KEY);
-      ctx.say("Amp used the warm orb (new message, no spawn); the orb is awake again");
+      await ctx.kv.put<UseSeen>(USE_SEEN_KEY, { use: st.use, at });
+      ctx.say(
+        `Amp used the warm orb (new message, no spawn); the orb is awake again until ${WARM_WAKE_IDLE_MS / 60_000} min pass with no new message`,
+      );
       return { rearmInMs: config.alarmSeconds * 1000 };
     }
   } catch (e) {
@@ -196,6 +213,14 @@ async function awakeTick(ctx: OrbContext, rec: OrbRecord): Promise<{ rearmInMs: 
     const r = await container.exec(cmd, { ...opts, timeoutMs: 20_000 });
     const first = r.stdout.trim().split("\n")[0] ?? "";
     await noteActivity(ctx, rec, /^act (\d+)$/m.exec(r.stdout)?.[1]);
+    if (rec.wokeWithoutSpawn) {
+      const idle = await idleSinceWarmWake(ctx, parseStatus(r.stdout).use, nowMs);
+      if (idle !== undefined && idle >= WARM_WAKE_IDLE_MS)
+        return selfPause(
+          ctx,
+          `no new message for ${Math.round(idle / 60_000)} min after Amp used the warm orb without a spawn`,
+        );
+    }
     if (first.startsWith("alive")) {
       if (wd.deadSince) await kv.delete(WATCHDOG_KEY);
     } else {
@@ -221,6 +246,21 @@ async function awakeTick(ctx: OrbContext, rec: OrbRecord): Promise<{ rearmInMs: 
     await checkpoint(ctx, rec);
   }
   return { rearmInMs: every };
+}
+
+/** ms since the message count last changed, for an orb that woke without a spawn; undefined = no data. */
+async function idleSinceWarmWake(
+  ctx: OrbContext,
+  use: string | undefined,
+  nowMs: number,
+): Promise<number | undefined> {
+  if (use === undefined) return undefined;
+  const seen = await ctx.kv.get<UseSeen>(USE_SEEN_KEY);
+  if (!seen || seen.use !== use) {
+    await ctx.kv.put<UseSeen>(USE_SEEN_KEY, { use, at: iso(nowMs) });
+    return 0;
+  }
+  return nowMs - Date.parse(seen.at);
 }
 
 /** A grown log means the agent did work since the last tick: open a dirty window if none is open (FR8). */

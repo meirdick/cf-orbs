@@ -1,5 +1,5 @@
 // cf-orbs uninstall [--yes]: list (dry run) or delete the Worker, both container apps and their images.
-// Snapshot data has no delete API and can persist up to 30 days.
+// Snapshot data stays up to 30 days. Uninstall does not delete it; `snapshots prune --all --yes` deletes unused ones first.
 import { flagBool } from "../args.js";
 import { loadConfig } from "../config.js";
 import type { Ctx } from "../context.js";
@@ -9,7 +9,7 @@ import { makeWrangler, type Wrangler } from "../wrangler.js";
 import { containerAppNames } from "../wrangler-template.js";
 
 export const RETENTION_NOTE =
-  "Note: container snapshots (paused orbs, project snapshots) have no delete API; Cloudflare keeps their data up to 30 days after the last restore.";
+  "Note: uninstall does not delete container snapshots (paused orbs, project snapshots); Cloudflare keeps their data up to 30 days after the last restore. Before uninstall, cf-orbs snapshots prune --all --yes deletes the ones that no orb or project mapping uses.";
 
 export interface Resources {
   worker: string;

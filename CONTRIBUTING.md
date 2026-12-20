@@ -48,7 +48,7 @@ npm run build -w cli
 `worker/test/scripts.docker.test.ts` runs the orb scripts (bootstrap, status, quiesce, log tail) in the pinned Amp orb image. They skip unless `CF_ORBS_DOCKER=1`. The image is about 1.8 GB to pull and 6 GB on disk.
 
 ```sh
-docker pull us-central1-docker.pkg.dev/amp-prod-0/amp-orb/amp-orb@sha256:378c5e2188f00960eca36dc806aa04e1cacd92c2341665bcdf4692326c462d6d
+docker pull us-central1-docker.pkg.dev/amp-prod-0/amp-orb/amp-orb@sha256:2ff63be63230b6dcf6637cb2b05c14a53c0c961fc5a16776bdfc0b3747e8952a
 CF_ORBS_DOCKER=1 npx vitest run worker/test/scripts.docker.test.ts
 
 # Same tests in the image cf-orbs deploys (tini as PID 1):
@@ -103,3 +103,12 @@ Benchmark runs cost money on your account, and every run is kept, failures inclu
 ## Releases
 
 Maintainers only. See the comments at the top of [.github/workflows/release.yml](.github/workflows/release.yml).
+
+After each release, regenerate the [template repo](https://github.com/meirdick/cf-orbs-template) that the Deploy to Cloudflare button uses, from the tagged checkout. The generator is maintainer-only and not in this repo. `scripts/check-template.sh` compares the template with the npm release (wrangler pin, Worker source, `dispatch.sh`, provider, orb image); the daily `Template check` workflow runs it.
+
+## Dependency updates
+
+[Renovate](https://docs.renovatebot.com/) (`renovate.json`) opens grouped PRs on Monday mornings for npm, GitHub Actions, the provider's Node base image, the Amp CLI (`AMP_CLI_VERSION` in `provider/Dockerfile`), the Amp orb image digest (every file that must stay in step with `image/Dockerfile`) and `WRANGLER_PIN`. It needs the Renovate GitHub App on the repo.
+
+- An Amp orb image PR changes what new installs get. Run the `Docker tests` workflow on it before merge (it runs by itself on PRs that touch `image/`). If apt cannot find the tini version, update the pin in `image/Dockerfile` and `TINI_PIN` in `cli/src/config.ts`. Existing installs move with `cf-orbs upgrade`.
+- A wrangler PR changes the CLI's pin. After the release, regenerate the template repo.

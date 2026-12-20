@@ -18,7 +18,13 @@ import { logLines } from "../src/commands/logs";
 import { renderOrb, renderStatus } from "../src/commands/status";
 import { selectResources } from "../src/commands/uninstall";
 import { planUpgrade } from "../src/commands/upgrade";
-import { AMP_DEFAULT_IMAGE_REPO, DEFAULT_CONFIG, parseConfigText, validateConfig } from "../src/config";
+import {
+  AMP_DEFAULT_IMAGE_REPO,
+  DEFAULT_CONFIG,
+  parseConfigText,
+  TINI_PIN,
+  validateConfig,
+} from "../src/config";
 import { type Ctx, makeCtx } from "../src/context";
 import { fileMode, readState } from "../src/project";
 import type { Ui } from "../src/ui";
@@ -47,6 +53,21 @@ describe("upgrade plan", () => {
       /^Failed: --digest must look like/,
     );
     expect(() => planUpgrade("FROM node:24\n", cfgText, NEW)).toThrow(/has no FROM .*amp-orb@sha256/);
+  });
+  it("with a tini pin, moves the tini version too; without one, keeps it", () => {
+    const df = `FROM ${AMP_DEFAULT_IMAGE_REPO}@${OLD}\nRUN apt-get install -y tini=0.19.0-1+b3 \\\n && true\n`;
+    const p = planUpgrade(df, cfgText, NEW, TINI_PIN);
+    if (p.noop) throw new Error("expected a change");
+    expect(p.dockerfile).toContain(`tini=${TINI_PIN} \\`);
+    expect(p.oldDockerfile).toContain("tini=0.19.0-1+b3");
+    const q = planUpgrade(df, cfgText, NEW);
+    if (q.noop) throw new Error("expected a change");
+    expect(q.dockerfile).toContain("tini=0.19.0-1+b3");
+  });
+  it("TINI_PIN and DEFAULT_CONFIG.ampImageDigest match image/Dockerfile", () => {
+    const df = readFileSync(new URL("../../image/Dockerfile", import.meta.url), "utf8");
+    expect(df).toContain(`tini=${TINI_PIN}`);
+    expect(df).toContain(`${AMP_DEFAULT_IMAGE_REPO}@${DEFAULT_CONFIG.ampImageDigest}`);
   });
   it("a second upgrade keeps both old keys", () => {
     const p1 = planUpgrade(DOCKERFILE, cfgText, NEW);

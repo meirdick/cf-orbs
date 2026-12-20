@@ -1,7 +1,7 @@
 #!/bin/sh
 # cf-orbs dispatch program. `amp orb provider` runs it once per job.
 #
-# Input (env, from Amp): ORB_OPERATION ORB_ID ORB_IMAGE ORB_SNAPSHOT_ID ORB_TOKEN AMP_URL
+# Input (env, from Amp): ORB_OPERATION ORB_ID ORB_IMAGE ORB_SNAPSHOT_ID ORB_TOKEN AMP_URL ORB_TYPE
 # Input (env, from cf-orbs):
 #   CF_ORBS_URL                 control plane base URL (default http://control.internal)
 #   CF_ORBS_CONTROL_TOKEN       bearer for the public /v1 API (external mode only)
@@ -350,6 +350,8 @@ if [ "$OP" = spawn ]; then
   add image "${ORB_IMAGE:-}"
   add token "${ORB_TOKEN:-}"
   add ampUrl "${AMP_URL:-}"
+  # A Worker older than 0.2.8 drops orbType (unknown fields are ignored).
+  add orbType "${ORB_TYPE:-}"
 fi
 BODY="$BODY}"
 # Escape for a quoted curl config value.

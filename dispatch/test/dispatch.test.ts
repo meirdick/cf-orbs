@@ -97,12 +97,13 @@ async function freePort(): Promise<number> {
 }
 
 describe(`dispatch.sh request mapping (${SHELL})`, () => {
-  it("spawn sends op, snapshotId, image, token, ampUrl with the bearer", async () => {
+  it("spawn sends op, snapshotId, image, token, ampUrl, orbType with the bearer", async () => {
     const r = await run({
       ORB_IMAGE: "us-central1-docker.pkg.dev/amp-prod-0/amp-orb/amp-orb:latest",
       ORB_SNAPSHOT_ID: "snap-f3851194-5479269c",
       ORB_TOKEN,
       AMP_URL: "https://ampcode.com",
+      ORB_TYPE: "large",
     });
     expect(r.code).toBe(0);
     expect(lines(r.stdout)[0]).toBe(`cf-orbs: spawn ${ORB}`);
@@ -117,6 +118,7 @@ describe(`dispatch.sh request mapping (${SHELL})`, () => {
       image: "us-central1-docker.pkg.dev/amp-prod-0/amp-orb/amp-orb:latest",
       token: ORB_TOKEN,
       ampUrl: "https://ampcode.com",
+      orbType: "large",
     });
     expect(mock.gets()[0]?.path).toBe(`/v1/ops/${ORB}:3f2a9c1e-0000-4000-8000-000000000001`);
   });
@@ -128,6 +130,7 @@ describe(`dispatch.sh request mapping (${SHELL})`, () => {
       ORB_TOKEN,
       ORB_IMAGE: "img",
       AMP_URL: "https://ampcode.com",
+      ORB_TYPE: "large",
     });
     expect(r.code).toBe(0);
     expect(lines(r.stdout)[0]).toBe(`cf-orbs: pause ${ORB}`);
@@ -147,6 +150,7 @@ describe(`dispatch.sh request mapping (${SHELL})`, () => {
     expect(body).toEqual({ op: "spawn", token: ORB_TOKEN });
     expect("ampUrl" in body).toBe(false);
     expect(mock.posts()[0]?.rawBody).not.toContain("ampUrl");
+    expect(mock.posts()[0]?.rawBody).not.toContain("orbType");
   });
 
   it("escapes quotes, backslashes, newlines and control characters so values round-trip", async () => {

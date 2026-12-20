@@ -236,6 +236,24 @@ describe("Amp snapshot cache hints", () => {
     expect(ampCacheCheck(undefined).detail).toMatch(/^Amp caches one/);
   });
 
+  it("upgrade with no --digest moves to the digest this CLI pins", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "cf-orbs-upg-"));
+    await mkdir(join(dir, "image"));
+    const old = `sha256:${"2".repeat(64)}`;
+    await writeFile(join(dir, "image", "Dockerfile"), `FROM ${AMP_DEFAULT_IMAGE_REPO}@${old}\nUSER root\n`);
+    await writeFile(join(dir, "cf-orbs.config.jsonc"), "{}\n");
+    const cap = captureUi();
+    const ctx = makeCtx(
+      cap.ui,
+      parseArgs(["--no-deploy"], { digest: { type: "string" }, "no-deploy": { type: "boolean" } }),
+      dir,
+    );
+    expect(await upgradeCommand(ctx)).toBe(0);
+    expect(await readFile(join(dir, "image", "Dockerfile"), "utf8")).toContain(DEFAULT_CONFIG.ampImageDigest);
+    expect(await readFile(join(dir, "image", `orb-${"2".repeat(12)}.Dockerfile`), "utf8")).toContain(old);
+    expect(await readFile(join(dir, "cf-orbs.config.jsonc"), "utf8")).toContain(`orb-${"2".repeat(12)}`);
+  });
+
   it("upgrade --no-deploy prints the Amp step and the cf-orbs step after bumping the digest", async () => {
     const dir = await mkdtemp(join(tmpdir(), "cf-orbs-upg-"));
     await mkdir(join(dir, "image"));

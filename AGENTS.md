@@ -89,7 +89,12 @@ The first spawn on a new host starts from the image (about 45 s), then Amp sets 
 | One orb's bootstrap log (redacted) | `npx cf-orbs logs <orb id> --lines 200` |
 | Worker logs, live | `npx wrangler tail --config .cf-orbs/wrangler.jsonc` |
 | Machine-readable output | add `--json` to any command |
+| Usage and cost estimate for a month | `npx cf-orbs usage [--month YYYY-MM] [--amp]` (read-only; dollar figures are estimates) |
 | Old snapshot data (`prunable` in `status`) | `npx cf-orbs snapshots prune` lists it. Ask the user before you add `--yes`: it deletes data |
+
+## Idle Orb Cleanup
+
+Tell the user: in Amp, edit the provider and turn on Idle Orb Cleanup with fewer than 30 days (for example 21). Cloudflare drops orb snapshots after 30 days. It is off by default. See the README section Idle Orb Cleanup.
 
 ## Back up
 

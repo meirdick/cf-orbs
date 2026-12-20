@@ -10,6 +10,7 @@ import { snapshotsCommand } from "./commands/snapshots.js";
 import { statusCommand } from "./commands/status.js";
 import { uninstallCommand } from "./commands/uninstall.js";
 import { upgradeCommand } from "./commands/upgrade.js";
+import { usageCommand } from "./commands/usage.js";
 import { type Ctx, makeCtx } from "./context.js";
 import { CliError, toFailedLine } from "./errors.js";
 import { cliVersion } from "./project.js";
@@ -104,6 +105,19 @@ export const COMMANDS: Record<string, Command> = {
     },
     run: snapshotsCommand,
   },
+  usage: {
+    usage: "usage [--month YYYY-MM] [--orbs N|all] [--amp]",
+    summary: "Cloudflare usage of this install in a month, with a cost estimate; Amp's side with --amp.",
+    details: [
+      "--month YYYY-MM   the month (UTC; default this month, up to now)",
+      "--orbs N|all      orbs to list, most costly first (default 10; 0 for none)",
+      "--amp             add Amp's recorded cost and orb runtime for these threads (runs amp usage --details)",
+      "Usage is actual (Cloudflare analytics). Every $ is an estimate at list price, not a bill.",
+      "Cloudflare keeps container analytics for about 32 days: an older month comes back partly or empty.",
+    ],
+    flags: { month: { type: "string" }, orbs: { type: "string" }, amp: { type: "boolean" } },
+    run: usageCommand,
+  },
   doctor: {
     usage: "doctor",
     summary: "Check the install; PASS/FAIL with a fix. Never starts anything.",
@@ -111,8 +125,8 @@ export const COMMANDS: Record<string, Command> = {
     run: doctorCommand,
   },
   upgrade: {
-    usage: "upgrade --digest sha256:<hex> [--no-deploy]",
-    summary: "Move the orb image to a new Amp image digest; keep the old key.",
+    usage: "upgrade [--digest sha256:<hex>] [--no-deploy]",
+    summary: "Move the orb image to a new Amp image digest (default: this CLI's pin); keep the old key.",
     flags: { digest: { type: "string" }, "no-deploy": { type: "boolean" } },
     run: upgradeCommand,
   },

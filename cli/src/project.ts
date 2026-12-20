@@ -20,7 +20,13 @@ import { chmod, cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:f
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type CfOrbsConfig, CONFIG_FILE, defaultConfigText, setTopLevelJsonc } from "./config.js";
+import {
+  AMP_DEFAULT_IMAGE_REPO,
+  type CfOrbsConfig,
+  CONFIG_FILE,
+  defaultConfigText,
+  setTopLevelJsonc,
+} from "./config.js";
 import { CliError, registerSecret } from "./errors.js";
 import { renderWranglerJsonc } from "./wrangler-template.js";
 
@@ -246,8 +252,24 @@ export async function writeWranglerConfig(
 ): Promise<string> {
   await mkdir(p.stateDir, { recursive: true });
   const build = await providerBuild(p, c.providerInstance);
-  await writeFile(p.wrangler, renderWranglerJsonc(c, { accountId, providerBuild: build }));
+  // image/Dockerfile is the source of truth for the Amp image digest. A config without ampImageDigest would
+  // otherwise send this CLI's default, which differs from an older install's pin after a CLI update.
+  const pinned = ampDigestOf(await readFile(p.imageDockerfile, "utf8").catch(() => ""));
+  const cfg = pinned ? { ...c, ampImageDigest: pinned } : c;
+  await writeFile(p.wrangler, renderWranglerJsonc(cfg, { accountId, providerBuild: build }));
   return build;
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+/** `FROM <Amp orb image>@sha256:…` in an orb Dockerfile. Group 1: the prefix up to "@", group 2: the digest. */
+export const AMP_FROM_RE = new RegExp(
+  `^(\\s*FROM\\s+${escapeRe(AMP_DEFAULT_IMAGE_REPO)}@)(sha256:[0-9a-f]{64})`,
+  "m",
+);
+
+/** The Amp orb image digest a Dockerfile builds FROM, or undefined. */
+export function ampDigestOf(dockerfile: string): string | undefined {
+  return AMP_FROM_RE.exec(dockerfile)?.[2];
 }
 
 /** Check that every extra image key has its Dockerfile, so wrangler does not fail mid-deploy. */

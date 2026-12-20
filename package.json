@@ -11,14 +11,14 @@
     "test": "vitest run",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
-    "shellcheck": "shellcheck -s sh dispatch/dispatch.sh && shellcheck provider/entry.sh",
+    "shellcheck": "shellcheck -s sh dispatch/dispatch.sh && shellcheck provider/entry.sh scripts/check-template.sh",
     "bench:substrate": "node bench/substrate.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.3.0",
     "@cloudflare/workers-types": "5.20261214.1",
     "typescript": "^5.9.0",
-    "vitest": "^3.2.0",
+    "vitest": "^5.1.2",
     "wrangler": "4.174.0"
   },
   "allowScripts": {

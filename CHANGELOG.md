@@ -4,6 +4,8 @@ All notable changes to cf-orbs are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-19
+
 ### Added
 
 - `cf-orbs usage [--month YYYY-MM] [--orbs N|all] [--amp]`: what this install used on Cloudflare in a month, and a cost estimate at list price. It reads Cloudflare's GraphQL analytics: container memory, disk, CPU and egress for the orb containers (per orb, by the `orb` label) and the provider container, Durable Object requests and duration, Worker requests, and the snapshots kept now. Usage is actual; every dollar figure is an estimate. The account allowances are not subtracted, because other apps share them. Cloudflare keeps container analytics for about 32 days, so an older month comes back partly, with a note. `--amp` runs `amp usage --details` and adds Amp's recorded cost and orb runtime for the threads that ran on this provider. Amp lists self-hosted orb compute as free. Works with a wrangler OAuth login.
@@ -224,7 +226,8 @@ First public release.
 - Once in M1, an `OrbSession` reset during the connect wait (the op ended as failed). Cause not yet found; the API now logs 5xx causes.
 - Amp does not show dispatch progress lines in the thread setup log. Use `cf-orbs logs <orb>`.
 
-[Unreleased]: https://github.com/meirdick/cf-orbs/compare/v0.2.7...HEAD
+[Unreleased]: https://github.com/meirdick/cf-orbs/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/meirdick/cf-orbs/compare/v0.2.7...v0.3.0
 [0.2.7]: https://github.com/meirdick/cf-orbs/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/meirdick/cf-orbs/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/meirdick/cf-orbs/compare/v0.2.4...v0.2.5

@@ -2,12 +2,20 @@
 //                  | prune [--older-than 7d] [--all] [--yes]
 // Project snapshot mappings live in the Registry DO (Amp ORB_SNAPSHOT_ID → Cloudflare snapshot handle).
 // Forget drops the mapping only: the next spawn with that id boots the image and Amp runs setup again.
-// Cloudflare keeps the snapshot data until its 30-day TTL. The DO container API cannot delete it, but
-// wrangler can: a snapshot is the image tag <worker>-orbsession-<key>:rootfs-snapshot-<sha256 hex of id>.
-// Prune uses that path (seen 2026-10-30 and 2026-10-31, not documented), so each delete fails soft.
+// Cloudflare keeps the snapshot data until its 30-day TTL. Prune deletes it with Cloudflare's snapshot API
+// (cf-snapshots.ts). When it has no API token, it falls back to the old, undocumented path: wrangler deletes
+// the image tag <worker>-orbsession-<key>:rootfs-snapshot-<sha256 hex of id>. Each delete fails soft.
 import { createHash } from "node:crypto";
 import { expectOk } from "../api.js";
 import { flagBool, flagString } from "../args.js";
+import {
+  type CfAuth,
+  type CfSnapshot,
+  cfAuth,
+  deleteCfSnapshot,
+  listCfSnapshots,
+  planCfDeletes,
+} from "../cf-snapshots.js";
 import { loadConfig } from "../config.js";
 import { connect } from "../connect.js";
 import type { Ctx } from "../context.js";
@@ -341,50 +349,59 @@ async function pruneCommand(ctx: Ctx): Promise<number> {
   if (!yes) {
     ctx.ui.result({ ok: true, dryRun: true, ...base });
     ctx.ui.out(`Would delete ${n} snapshot(s), ${fmtBytes(body.totalBytes)}; rerun with --yes.`);
+    ctx.ui.out(
+      "With --yes, Cloudflare keeps a snapshot that a newer, kept snapshot builds on; prune skips those.",
+    );
     return 0;
   }
 
-  const worker = await workerName(ctx, state.workerName);
   const w = makeWrangler(ctx.run, { accountId: state.accountId });
-  const list = await w.run(["containers", "images", "list", "--json"], { timeoutMs: 60_000 });
-  if (list.code !== 0)
-    throw new CliError(
-      `wrangler containers images list failed: ${lastErrorLine(`${list.stdout}\n${list.stderr}`)}`,
-      "run npx wrangler login, then rerun cf-orbs snapshots prune --yes",
-    );
-  const refs = snapshotImageRefs(worker, body.candidates, list.stdout);
-  const deleted: string[] = [];
-  const failed: { id: string; error: string }[] = [];
-  let bytes = 0;
-  for (const r of body.candidates) {
-    const ref = refs.get(r.id) as string;
-    const err = await deleteImage(w, ref);
-    if (err === undefined) {
-      deleted.push(r.id);
-      bytes += r.bytes;
-      ctx.ui.step(`deleted ${ref} (${fmtBytes(r.bytes)})`);
-    } else {
-      failed.push({ id: r.id, error: err });
-      ctx.ui.warn(
-        `Failed: wrangler could not delete ${ref} (${err}) — fix: none needed; skipped, Cloudflare drops it at its 30-day TTL`,
-      );
+  const out: DeleteRun = { deleted: [], gone: [], skipped: [], failed: [], bytes: 0 };
+  const auth = await cfAuth(w, ctx.env, state.accountId);
+  let cfList: Map<string, CfSnapshot> | undefined;
+  let why: string | undefined;
+  if ("error" in auth) why = auth.error;
+  else {
+    try {
+      cfList = await listCfSnapshots(ctx.fetch, auth);
+    } catch (e) {
+      why = `the snapshot list API failed (${e instanceof Error ? e.message : String(e)})`;
     }
   }
+  if (cfList && !("error" in auth)) await deleteWithApi(ctx, auth, body.candidates, cfList, out);
+  else {
+    ctx.ui.warn(
+      `cf-orbs: ${why}; deleting through wrangler containers images delete instead (not documented by Cloudflare)`,
+    );
+    await deleteWithWrangler(ctx, w, await workerName(ctx, state.workerName), body.candidates, out);
+  }
+  const { deleted, failed } = out;
+  const bytes = out.bytes;
   let forgotten: string[] = [];
-  if (deleted.length > 0) {
+  const drop = [...deleted, ...out.gone];
+  if (drop.length > 0) {
     try {
-      const r = expectOk(await api.post(`${PRUNE_ROUTE}/forget-many`, { ids: deleted }), "forget-many");
+      const r = expectOk(await api.post(`${PRUNE_ROUTE}/forget-many`, { ids: drop }), "forget-many");
       forgotten = arr(obj(r).forgotten);
     } catch (e) {
       // The data is gone; only the index is behind. Its daily GC drops the ids at their TTL.
       ctx.ui.warn(e instanceof Error ? e.message : String(e));
     }
   }
-  const result = { ...base, dryRun: false, deleted, deletedBytes: bytes, failed, forgotten };
-  if (deleted.length === 0) {
+  const result = {
+    ...base,
+    dryRun: false,
+    deleted,
+    deletedBytes: bytes,
+    gone: out.gone,
+    skipped: out.skipped,
+    failed,
+    forgotten,
+  };
+  if (deleted.length === 0 && out.gone.length === 0 && failed.length > 0) {
     const e = new CliError(
-      `no snapshot deleted; wrangler failed on all ${failed.length}`,
-      "check the lines above, then run npx wrangler containers images list",
+      `no snapshot deleted; the delete failed on all ${failed.length}`,
+      "check the lines above, then rerun cf-orbs snapshots prune --yes",
     );
     if (ctx.ui.json) {
       ctx.ui.result({ ok: false, error: e.message, ...result });
@@ -395,7 +412,122 @@ async function pruneCommand(ctx: Ctx): Promise<number> {
   ctx.ui.result({ ok: true, ...result });
   ctx.ui.out(
     `Deleted ${deleted.length} snapshot(s), ${fmtBytes(bytes)}.` +
+      (out.gone.length > 0 ? ` ${out.gone.length} were already gone.` : "") +
+      (out.skipped.length > 0 ? ` ${out.skipped.length} kept (see above).` : "") +
       (failed.length > 0 ? ` ${failed.length} failed and were skipped.` : ""),
   );
   return 0;
+}
+
+interface DeleteRun {
+  deleted: string[];
+  /** Cloudflare no longer has them: forget them too. */
+  gone: string[];
+  /** Not deleted, not an error: a kept snapshot builds on it, or a container is loading it. */
+  skipped: { id: string; reason: string }[];
+  failed: { id: string; error: string }[];
+  bytes: number;
+}
+
+/** A 202 delete runs in the background. Repeat it until 404 (done) for at most this long. */
+export const PENDING_WAIT_MS = 60_000;
+const PENDING_POLL_MS = 2_000;
+
+async function deleteWithApi(
+  ctx: Ctx,
+  auth: CfAuth,
+  rows: PruneRow[],
+  all: Map<string, CfSnapshot>,
+  out: DeleteRun,
+): Promise<void> {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const plan = planCfDeletes(
+    rows.map((r) => r.id),
+    all,
+  );
+  for (const id of plan.gone) ctx.ui.step(`gone already: ${id} (Cloudflare no longer lists it)`);
+  out.gone.push(...plan.gone);
+  for (const id of plan.blocked) {
+    out.skipped.push({ id, reason: "a kept snapshot builds on it" });
+  }
+  if (plan.blocked.length > 0)
+    ctx.ui.out(
+      `Kept ${plan.blocked.length} snapshot(s): a newer snapshot that an orb or project uses builds on them (Cloudflare snapshots are incremental).`,
+    );
+  const retry: string[] = [];
+  const once = async (id: string, last: boolean): Promise<void> => {
+    let o = await deleteCfSnapshot(ctx.fetch, auth, id);
+    const t0 = ctx.now();
+    while (o.kind === "pending" && ctx.now() - t0 < PENDING_WAIT_MS) {
+      await ctx.sleep(PENDING_POLL_MS);
+      o = await deleteCfSnapshot(ctx.fetch, auth, id);
+    }
+    const r = byId.get(id) as PruneRow;
+    const size = all.get(id)?.bytes || r.bytes;
+    switch (o.kind) {
+      case "deleted":
+      case "gone":
+      case "pending":
+        out.deleted.push(id);
+        out.bytes += size;
+        ctx.ui.step(
+          `deleted ${id} (${fmtBytes(size)})${o.kind === "pending" ? "; Cloudflare finishes it in the background" : ""}`,
+        );
+        return;
+      case "has-children":
+        if (!last) {
+          retry.push(id);
+          return;
+        }
+        out.skipped.push({ id, reason: `has children ${o.childIds.join(", ") || "(unknown)"}` });
+        ctx.ui.warn(`kept ${id}: other snapshots build on it (${o.childIds.length || "?"})`);
+        return;
+      case "in-use":
+        out.skipped.push({ id, reason: `in use${o.expiresAt ? ` until ${o.expiresAt}` : ""}` });
+        ctx.ui.warn(
+          `kept ${id}: a container is loading it${o.expiresAt ? `; retry after ${o.expiresAt}` : ""}`,
+        );
+        return;
+      case "error":
+        out.failed.push({ id, error: o.message });
+        ctx.ui.warn(
+          `Failed: Cloudflare could not delete snapshot ${id} (${o.message}) — fix: none needed; skipped, Cloudflare drops it at its 30-day TTL`,
+        );
+        return;
+    }
+  };
+  for (const id of plan.order) await once(id, false);
+  // A child deleted in the background can still hold its parent for a moment: one more pass.
+  if (retry.length > 0) await ctx.sleep(PENDING_POLL_MS);
+  for (const id of retry) await once(id, true);
+}
+
+async function deleteWithWrangler(
+  ctx: Ctx,
+  w: Wrangler,
+  worker: string,
+  rows: PruneRow[],
+  out: DeleteRun,
+): Promise<void> {
+  const list = await w.run(["containers", "images", "list", "--json"], { timeoutMs: 60_000 });
+  if (list.code !== 0)
+    throw new CliError(
+      `wrangler containers images list failed: ${lastErrorLine(`${list.stdout}\n${list.stderr}`)}`,
+      "run npx wrangler login, then rerun cf-orbs snapshots prune --yes",
+    );
+  const refs = snapshotImageRefs(worker, rows, list.stdout);
+  for (const r of rows) {
+    const ref = refs.get(r.id) as string;
+    const err = await deleteImage(w, ref);
+    if (err === undefined) {
+      out.deleted.push(r.id);
+      out.bytes += r.bytes;
+      ctx.ui.step(`deleted ${ref} (${fmtBytes(r.bytes)})`);
+    } else {
+      out.failed.push({ id: r.id, error: err });
+      ctx.ui.warn(
+        `Failed: wrangler could not delete ${ref} (${err}) — fix: none needed; skipped, Cloudflare drops it at its 30-day TTL`,
+      );
+    }
+  }
 }

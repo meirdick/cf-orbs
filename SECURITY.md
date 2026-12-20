@@ -34,6 +34,8 @@ cf-orbs deals with three secrets:
 | Control token | Worker secret `CONTROL_TOKEN`; `.cf-orbs/control-token` in your project (mode 0600, gitignored); `CF_ORBS_CONTROL_TOKEN` or `CF_ORBS_CONTROL_TOKEN_FILE` on an external provider host | In `cf-orbs.config.jsonc`, `.cf-orbs/state.json` or git |
 | `ORB_TOKEN` | Minted by Amp for one spawn, expires after 15 min. Passed to the orb in the bootstrap exec env only | On the orb disk or in a log |
 
+`cf-orbs snapshots prune --yes` also reads the API token of your wrangler login (`wrangler auth token`), or `CLOUDFLARE_API_TOKEN`. It keeps the token in memory only, sends it only to `api.cloudflare.com`, and redacts it from every line it prints.
+
 `init` sends secrets to wrangler in a temporary secrets file that it deletes when it ends. Every log line that cf-orbs stores or prints goes through one redaction: the exact token values, then `aop_live_*`, `orb_*`, bearer values, JWTs and long base64 or hex runs. `dispatch.sh` never prints its environment and passes the bearer to `curl` on stdin.
 
 Before each snapshot, pause masks token shapes (`aop_live_`, `orb_`, bearer values, JWTs) in `~/.cf-orbs/bootstrap.log` and `~/.cache/amp/logs/*.log`. Checked on 2026-11-02 on a live orb with a real `ORB_TOKEN`: a scan of the home dot-directories and `/tmp` found no token shape, and the pause masked 0 files. The scan cannot prove that Amp never writes the token in another form. A pause keeps the disk in a snapshot, and a project snapshot is shared by later threads on that project. `ORB_TOKEN` expires after 15 min.

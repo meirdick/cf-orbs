@@ -179,7 +179,7 @@ Other things to know:
 - A paused orb can wake when somebody views its thread, with no new message. It pauses again later.
 - A snapshot is kept for 30 days after its last restore. An orb paused longer than that starts fresh, and Amp sets up the repo again.
 - After `cf-orbs upgrade` or a `deploy` with a new image digest, a paused orb restores but keeps the old disk content. `cf-orbs status <orb>` shows the disk image as old, with the current ref, until the orb is recreated; new orbs get the new image.
-- Each pause makes a new snapshot, and storage is billed. `cf-orbs snapshots prune` lists the old ones that no orb uses; `--yes` deletes them through `wrangler containers images delete` (works, but Cloudflare does not document it). `cf-orbs status` shows `prunable: N (X GB)`.
+- Each pause makes a new snapshot, and storage is billed. `cf-orbs snapshots prune` lists the old ones that no orb uses; `--yes` deletes them with [Cloudflare's snapshot API](https://developers.cloudflare.com/containers/guides/snapshots/#manage-snapshots), with the token of your wrangler login (or `CLOUDFLARE_API_TOKEN`, with Containers Write). Snapshots are incremental: Cloudflare does not delete a snapshot that a newer one builds on, so prune keeps the older snapshots of an orb that still has a disk. They go when the orb is deleted (Idle Orb Cleanup helps). Without an API token, prune falls back to `wrangler containers images delete` (not documented by Cloudflare). `cf-orbs status` shows `prunable: N (X GB)`, before that check.
 - Work done after the last pause can be lost if Cloudflare stops a container without warning. To limit that, set `checkpointMinutes` (15 or more) to snapshot awake orbs that have changes.
 - The restore is lazy. The first read of a large build cache after a wake is slower than later reads (about 230 MB/s).
 - A project snapshot goes stale after an Amp CLI release (each new thread then spends 4-5 s on the amp update) or after a `cf-orbs deploy` with a new image. With `projectSnapshotRefresh: "on-change"`, cf-orbs checks for this when a new thread starts from the snapshot. If it is stale, cf-orbs forgets the mapping (at most once per project per 24 h), so the next new thread boots the image and Amp runs setup.
@@ -304,7 +304,7 @@ Other notes:
 
 - **Egress is open.** An orb can reach any host on the internet, the same as a laptop. There is no allowlist mode in v1.
 - Keep `debugExec` off. When it is on, the control token can run any command in any orb.
-- The container API cannot delete snapshots. Cloudflare keeps snapshot data for up to 30 days after the last restore, also after `cf-orbs uninstall`, unless `cf-orbs snapshots prune --yes` deletes it.
+- The container API in the Worker cannot delete snapshots; the CLI deletes them with Cloudflare's snapshot API. Cloudflare keeps snapshot data for up to 30 days after the last restore, also after `cf-orbs uninstall`, unless `cf-orbs snapshots prune --yes` deletes it.
 - The orb user has passwordless sudo (Amp's image needs it).
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md).

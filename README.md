@@ -163,7 +163,7 @@ Amp decides when an orb pauses: after the agent is idle and nobody interacts wit
 
 Amp also sends a delete when Idle Orb Cleanup removes an orb or when the thread owner swaps the orb. The thread stays, and its next message sends a spawn with the same orb id: cf-orbs then starts a new orb from the image (or the project snapshot), and Amp restores the saved Git work into it. A spawn job from before the delete (Amp offers a job again when it gets no heartbeat) is refused, so it cannot start the deleted orb again.
 
-On pause, cf-orbs stops the Amp processes, takes a snapshot of the disk and stops the container. On the next message, Amp sends a spawn and cf-orbs restores the disk. Measured: spawn from a snapshot in 2.3 s (container ready in 0.6 s).
+On pause, cf-orbs stops the Amp processes, takes a snapshot of the disk and stops the container. On the next message, Amp sends a spawn and cf-orbs restores the disk. Measured: spawn from a snapshot in 2.3 s (container ready in 0.6 s). On a real install, the container was often ready in a few seconds, but some restores took more than a minute; cf-orbs waits up to 180 s.
 
 | Kept | Lost |
 | --- | --- |

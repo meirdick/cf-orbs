@@ -31,7 +31,17 @@ export type SpawnResult =
   | { ok: false; error: string };
 
 export const NOT_FOUND = /Snapshot ".*" was not found/;
+/** Ready wait for a start from the image. */
 export const READY_CAP_MS = 90_000;
+/**
+ * Ready wait for a snapshot restore. Most restores are ready in seconds, but Cloudflare sometimes needs
+ * more than 90 s. The wait is also capped so that RESTORE_RESERVE_MS stays for bootstrap and connect.
+ */
+export const RESTORE_CAP_MS = 180_000;
+/** Time kept after a restore for the bootstrap exec and the connected check. */
+export const RESTORE_RESERVE_MS = 60_000;
+/** A long ready wait puts a progress line into the setup log (and refreshes the run slot) this often. */
+export const READY_PROGRESS_MS = 20_000;
 export const CONNECT_CAP_MS = 180_000;
 export const SAFETY_MS = 10_000;
 const LOG_LINES = 50;
@@ -55,6 +65,15 @@ export function sh(script: string, env: Record<string, string> = {}): [string[],
 
 export const deadlineError = (orbId: string) =>
   `Failed: spawn did not finish in 4 min 30 s — fix: retry the message; check cf-orbs status ${orbId}`;
+
+/**
+ * Ready wait for a snapshot restore: up to RESTORE_CAP_MS, but leave RESTORE_RESERVE_MS before the deadline.
+ * Never less than READY_CAP_MS (the old wait); waitReady still stops at the deadline.
+ */
+export function restoreCapMs(ctx: Pick<OrbContext, "clock" | "deadline">): number {
+  const room = ctx.deadline - ctx.clock.now() - SAFETY_MS - RESTORE_RESERVE_MS;
+  return Math.max(READY_CAP_MS, Math.min(RESTORE_CAP_MS, room));
+}
 
 type Plan =
   | { kind: "image"; imageKey: string; why: string }
@@ -441,6 +460,13 @@ async function startWithFallback(
           : `starting from project snapshot ${plan.snapshotId} (${mb(h.size)}, saved ${h.createdAt})`,
       );
     }
+    const restore = plan.kind !== "image";
+    const capMs = restore ? restoreCapMs(ctx) : READY_CAP_MS;
+    const what = restore ? "restoring the disk" : "starting the container";
+    const onWait = (ms: number) => {
+      say(`still ${what}: ${Math.round(ms / 1000)} s of up to ${Math.round(capMs / 1000)} s`);
+      void beat(ctx);
+    };
     const t = ctx.clock.now();
     try {
       ctx.container.start({
@@ -454,16 +480,16 @@ async function startWithFallback(
       if (/already running/i.test(msg)) {
         // D7: another start won the race. Wait for it; never destroy or drop its disk.
         say("container already starting from another job; waiting for it");
-        const r = await waitReady(ctx);
+        const r = await waitReady(ctx, capMs, onWait);
         if (r.kind === "ready") return { ok: true, source: "running", ms: r.ms, alreadyRunning: true };
-        return { ok: false, error: readyError(ctx, r), alreadyRunning: true };
+        return { ok: false, error: readyError(ctx, r, capMs, restore), alreadyRunning: true };
       }
       return {
         ok: false,
         error: `Failed: container start error: ${msg} — fix: retry the message; run cf-orbs logs ${ctx.orbId}`,
       };
     }
-    const r = await waitReady(ctx);
+    const r = await waitReady(ctx, capMs, onWait);
     if (r.kind === "ready") {
       // Page in the amp binary while the bootstrap prelude runs. Best effort, not awaited.
       void ctx.container.exec(PREFETCH_CMD, { timeoutMs: 30_000 }).catch(() => undefined);
@@ -492,7 +518,8 @@ async function startWithFallback(
       rec.imageKey = plan.imageKey;
       return { ok: true, source: "image", ms: ctx.clock.now() - t };
     }
-    if (r.kind !== "not-found" || plan.kind === "image") return { ok: false, error: readyError(ctx, r) };
+    if (r.kind !== "not-found" || plan.kind === "image")
+      return { ok: false, error: readyError(ctx, r, capMs, restore) };
 
     // D7 fallback: only a missing snapshot drops the handle and boots the image.
     if (ctx.container.running) await ctx.container.destroy().catch(() => undefined);
@@ -516,11 +543,14 @@ async function startWithFallback(
   return { ok: false, error: deadlineError(ctx.orbId) };
 }
 
-function readyError(ctx: OrbContext, r: Ready): string {
-  if (r.kind === "timeout")
-    return r.byDeadline
-      ? deadlineError(ctx.orbId)
-      : `Failed: container did not become ready in ${READY_CAP_MS / 1000} s — fix: retry the message; check cf-orbs status ${ctx.orbId}`;
+function readyError(ctx: OrbContext, r: Ready, capMs: number, restore: boolean): string {
+  if (r.kind === "timeout") {
+    if (r.byDeadline) return deadlineError(ctx.orbId);
+    const s = Math.round(capMs / 1000);
+    return restore
+      ? `Failed: snapshot restore was not ready in ${s} s (slow on Cloudflare); the orb disk is kept — fix: retry the message; check cf-orbs status ${ctx.orbId}`
+      : `Failed: container did not become ready in ${s} s — fix: retry the message; check cf-orbs status ${ctx.orbId}`;
+  }
   const msg = r.kind === "ready" ? "" : r.msg;
   return `Failed: container did not start: ${msg} — fix: retry the message; run cf-orbs logs ${ctx.orbId}`;
 }
@@ -531,10 +561,12 @@ const READY_RETRY_MS = 100;
 /**
  * D7: race exec(["true"]) (retried after 0.1, 0.2, 0.4, 0.8 s, then every 1 s) against monitor().
  * Also used by the bench routes and prewarm. The wait is capped at min(capMs, deadline − now − 10 s).
+ * onWait(ms) is called every READY_PROGRESS_MS while the container is not ready.
  */
 export async function waitReady(
   ctx: Pick<OrbContext, "container" | "clock" | "deadline">,
   capMs = READY_CAP_MS,
+  onWait?: (waitedMs: number) => void,
 ): Promise<Ready> {
   const { container, clock } = ctx;
   const t0 = clock.now();
@@ -555,8 +587,13 @@ export async function waitReady(
   });
   const probe = (async (): Promise<Ready> => {
     let pause = READY_RETRY_MS;
+    let note = t0 + READY_PROGRESS_MS;
     for (;;) {
       if (done) return { kind: "timeout", byDeadline: false };
+      if (onWait && clock.now() >= note) {
+        onWait(clock.now() - t0);
+        note += READY_PROGRESS_MS;
+      }
       if (monitorResult) return monitorResult;
       try {
         const r = await container.exec(["true"], {

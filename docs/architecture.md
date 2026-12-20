@@ -39,11 +39,13 @@ The first match wins:
 3. This is a new orb and `ORB_SNAPSHOT_ID` maps to a snapshot: restore that (Amp's project snapshot, so repo setup is skipped).
 4. Start from the orb image.
 
+The wait for the container to be ready is 90 s for a start from the image. For a restore it is up to 180 s, but it stops 60 s before the job deadline (4 min 30 s) to leave time for the bootstrap and the connect. Most restores are ready in seconds, but some took more than 90 s. During a long wait, the setup log gets a `still restoring the disk` line every 20 s. A restore that is still not ready fails the spawn with `snapshot restore was not ready`: the container is stopped, the orb disk is kept, and the next message tries again. cf-orbs never boots the image in place of a per-orb disk because a restore is slow: that would lose the work on the disk.
+
 Then `amp orb bootstrap` starts in its own process group with the orb token from Amp. The token goes only into the process environment, and the state file keeps only a hash. Spawn succeeds when the bootstrap is alive and Amp reports it connected.
 
 ## Pause and billing
 
-Pause stops the Amp processes, masks token shapes in the log files, takes a snapshot of the disk and destroys the container. A paused orb has no compute charge. The next message restores the disk (about 0.6 s for the container, 2-3 s for the whole spawn). With `warmMinutes` above 0, the container and Amp's processes stay up for a while after the disk is saved, so a quick follow-up needs no restore.
+Pause stops the Amp processes, masks token shapes in the log files, takes a snapshot of the disk and destroys the container. A paused orb has no compute charge. The next message restores the disk. The container is often ready in a few seconds, but Cloudflare can take more than a minute (see [Spawn](#spawn)). With `warmMinutes` above 0, the container and Amp's processes stay up for a while after the disk is saved, so a quick follow-up needs no restore.
 
 Compute is billed while an orb runs: memory and disk for the whole time, CPU only on active use. See [the price table in the README](../README.md#costs). Cloudflare publishes no snapshot storage rate yet. `cf-orbs status` shows the retained snapshot size, and `cf-orbs snapshots prune` removes snapshots that nothing uses.
 
@@ -60,3 +62,4 @@ Compute is billed while an orb runs: memory and disk for the whole time, CPU onl
 - The Durable Object that holds a container can reset during a long spawn wait. The op fails and Amp retries.
 - Cloudflare picks the host. The first spawn on a host without the image pulls it (about 45 s).
 - Snapshots restore lazily: the first read of a large cache is slower than later reads.
+- The restore time varies. Sometimes Cloudflare needs more than 180 s, and the spawn fails. Retry the message.

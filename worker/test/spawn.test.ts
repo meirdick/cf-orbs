@@ -5,7 +5,15 @@ import { ExclusiveQueue } from "../src/orb/exclusive";
 import { appendProgress, finishOp, type Handle, openOp } from "../src/orb/journal";
 import { runPause } from "../src/orb/pause";
 import { BOOTSTRAP_SH, WAIT_CONNECTED_SH } from "../src/orb/scripts";
-import { runSpawn, waitReady } from "../src/orb/spawn";
+import {
+  READY_CAP_MS,
+  RESTORE_CAP_MS,
+  RESTORE_RESERVE_MS,
+  restoreCapMs,
+  runSpawn,
+  SAFETY_MS,
+  waitReady,
+} from "../src/orb/spawn";
 import { makeOrbCtx, type OrbHarness } from "./fake-registry";
 
 const TOKEN = "eyJhbGciOi.test.sig";
@@ -282,7 +290,7 @@ describe("runSpawn (D6-D10)", () => {
     );
   });
 
-  it("readiness timeout → op failed, handle kept, slot released", async () => {
+  it("restore timeout → op failed, handle kept, slot released", async () => {
     const h = makeOrbCtx();
     const handle = await pausedOrb(h);
     h.fake.readyAfterMs = 200_000;
@@ -290,13 +298,46 @@ describe("runSpawn (D6-D10)", () => {
     expect(r).toEqual({
       ok: false,
       error:
-        "Failed: container did not become ready in 90 s — fix: retry the message; check cf-orbs status amp-T-test",
+        "Failed: snapshot restore was not ready in 180 s (slow on Cloudflare); the orb disk is kept — fix: retry the message; check cf-orbs status amp-T-test",
     });
     const rec = await orb(h);
     expect(rec.handle?.id).toBe(handle.id);
     expect(rec.state).toBe("paused");
     expect(h.fake.running).toBe(false);
     expect(h.registry.slots.size).toBe(0);
+  });
+
+  it("slow restore (120 s) waits past 90 s, writes progress lines and succeeds", async () => {
+    const h = makeOrbCtx();
+    await pausedOrb(h);
+    h.fake.readyAfterMs = 120_000;
+    const beats = h.registry.calls.filter((c) => c.startsWith("heartbeat")).length;
+    const r = await runSpawn(h.newOp(), spawnReq());
+    expect(r).toMatchObject({ ok: true, source: "per-orb-snapshot" });
+    const progress = h.lines.filter((l) => l.startsWith("still restoring the disk"));
+    expect(progress[0]).toMatch(/^still restoring the disk: 2\d s of up to 180 s$/);
+    expect(progress).toHaveLength(6); // 20, 40, ... 120 s
+    expect(h.registry.calls.filter((c) => c.startsWith("heartbeat")).length).toBeGreaterThan(beats + 5);
+  });
+
+  it("image start keeps the 90 s ready wait", async () => {
+    const h = makeOrbCtx();
+    h.fake.readyAfterMs = 120_000;
+    const r = await runSpawn(h.ctx, spawnReq());
+    expect(r).toEqual({
+      ok: false,
+      error:
+        "Failed: container did not become ready in 90 s — fix: retry the message; check cf-orbs status amp-T-test",
+    });
+    expect(h.lines.some((l) => /^still starting the container: 2\d s of up to 90 s$/.test(l))).toBe(true);
+  });
+
+  it("restore wait keeps a reserve for bootstrap and connect", () => {
+    const clock = { now: () => 1_000_000 } as never;
+    const at = (leftMs: number) => restoreCapMs({ clock, deadline: 1_000_000 + leftMs });
+    expect(at(270_000)).toBe(RESTORE_CAP_MS); // a full job: 180 s
+    expect(at(200_000)).toBe(200_000 - SAFETY_MS - RESTORE_RESERVE_MS); // 130 s
+    expect(at(60_000)).toBe(READY_CAP_MS); // never below the old 90 s; waitReady stops at the deadline
   });
 
   it("two concurrent spawns on a per-orb handle (serialized) → one start, no destroy, handle kept", async () => {

@@ -21,6 +21,7 @@ All notable changes to cf-orbs are listed here. The format follows [Keep a Chang
 
 ### Fixed
 
+- A slow snapshot restore failed the spawn after 90 s with `container did not become ready in 90 s`, although the job had about 3 min more. A restore now gets up to 180 s, and the wait stops 60 s before the job deadline to leave time for the bootstrap and the connect. A start from the image keeps 90 s. During the wait the setup log gets a `still restoring the disk: <n> s of up to 180 s` line every 20 s, and the run slot stays held. If the restore is still not ready, the error says so: `snapshot restore was not ready in 180 s (slow on Cloudflare); the orb disk is kept`. The orb stays paused with its disk; retry the message. Real restores took from a few seconds to more than 90 s; the docs said 0.6-1.3 s (that is the bench number).
 - A thread whose orb Amp deleted could not get a new orb for 7 days. Amp's Idle Orb Cleanup and orb swap send `delete`, and the next message sends `spawn` with the same orb id. cf-orbs refused that spawn with `orb was deleted at …`. Now a spawn with a new token starts a new orb (from the image, or from the project snapshot). A spawn job from before the delete still fails: the tombstone keeps the hashes of the last 20 spawn tokens, and Amp mints a new token for each spawn.
 
 ### Security

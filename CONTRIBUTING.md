@@ -105,3 +105,10 @@ Benchmark runs cost money on your account, and every run is kept, failures inclu
 Maintainers only. See the comments at the top of [.github/workflows/release.yml](.github/workflows/release.yml).
 
 After each release, regenerate the [template repo](https://github.com/meirdick/cf-orbs-template) that the Deploy to Cloudflare button uses, from the tagged checkout. The generator is maintainer-only and not in this repo. `scripts/check-template.sh` compares the template with the npm release (wrangler pin, Worker source, `dispatch.sh`, provider, orb image); the daily `Template check` workflow runs it.
+
+## Dependency updates
+
+[Renovate](https://docs.renovatebot.com/) (`renovate.json`) opens grouped PRs on Monday mornings for npm, GitHub Actions, the provider's Node base image, the Amp CLI (`AMP_CLI_VERSION` in `provider/Dockerfile`), the Amp orb image digest (every file that must stay in step with `image/Dockerfile`) and `WRANGLER_PIN`. It needs the Renovate GitHub App on the repo.
+
+- An Amp orb image PR changes what new installs get. Run the `Docker tests` workflow on it before merge (it runs by itself on PRs that touch `image/`). If apt cannot find the tini version, update the pin in `image/Dockerfile` and `TINI_PIN` in `cli/src/config.ts`. Existing installs move with `cf-orbs upgrade`.
+- A wrangler PR changes the CLI's pin. After the release, regenerate the template repo.

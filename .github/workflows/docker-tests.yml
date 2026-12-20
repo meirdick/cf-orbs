@@ -1,11 +1,20 @@
 # Runs the orb scripts in the pinned Amp orb image, then builds both container images with a wrangler
-# dry run. Manual or weekly: the image is ~1.8 GB to pull and ~6 GB on disk. Needs no secrets.
+# dry run. Manual, weekly, or on a PR that touches the orb image or scripts.
+# The image is ~1.8 GB to pull and ~6 GB on disk. Needs no secrets.
 name: Docker tests
 
 on:
   workflow_dispatch:
   schedule:
     - cron: "17 6 * * 1" # Mondays 06:17 UTC
+  # Renovate PRs that move the orb image digest, and any change to the orb scripts.
+  pull_request:
+    branches: [main]
+    paths:
+      - "image/**"
+      - "worker/src/orb/scripts.ts"
+      - "worker/test/scripts.docker.test.ts"
+      - ".github/workflows/docker-tests.yml"
 
 permissions:
   contents: read

@@ -1,0 +1,98 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Dependency updates for cf-orbs. Needs the Renovate GitHub App on the repo.",
+  "extends": ["config:recommended", ":disableDependencyDashboard"],
+  "timezone": "UTC",
+  "schedule": ["before 6am on monday"],
+  "labels": ["dependencies"],
+  "rangeStrategy": "pin",
+  "customManagers": [
+    {
+      "description": "Amp CLI in the provider image (ARG AMP_CLI_VERSION) and in provider/README.md",
+      "customType": "regex",
+      "managerFilePatterns": ["/^provider/Dockerfile$/", "/^provider/README\\.md$/"],
+      "matchStrings": [
+        "AMP_CLI_VERSION=(?<currentValue>0\\.0\\.\\d+-g[0-9a-f]+)",
+        "@ampcode/cli@(?<currentValue>0\\.0\\.\\d+-g[0-9a-f]+)"
+      ],
+      "depNameTemplate": "@ampcode/cli",
+      "datasourceTemplate": "npm",
+      "versioningTemplate": "regex:^0\\.0\\.(?<patch>\\d+)-g[0-9a-f]+$"
+    },
+    {
+      "description": "Amp orb image digest: image/Dockerfile and every place in step with it",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^image/Dockerfile$/",
+        "/^\\.github/workflows/docker-tests\\.yml$/",
+        "/^worker/test/scripts\\.docker\\.test\\.ts$/",
+        "/^CONTRIBUTING\\.md$/"
+      ],
+      "matchStrings": ["amp-orb/amp-orb@(?<currentDigest>sha256:[0-9a-f]{64})"],
+      "depNameTemplate": "us-central1-docker.pkg.dev/amp-prod-0/amp-orb/amp-orb",
+      "currentValueTemplate": "latest",
+      "datasourceTemplate": "docker"
+    },
+    {
+      "description": "Amp orb image digest: config defaults (DEFAULT_CONFIG.ampImageDigest, example config)",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^worker/src/core/types\\.ts$/",
+        "/^cli/src/config\\.ts$/",
+        "/^cf-orbs\\.config\\.example\\.jsonc$/"
+      ],
+      "matchStrings": ["\"?ampImageDigest\"?: \"(?<currentDigest>sha256:[0-9a-f]{64})\""],
+      "depNameTemplate": "us-central1-docker.pkg.dev/amp-prod-0/amp-orb/amp-orb",
+      "currentValueTemplate": "latest",
+      "datasourceTemplate": "docker"
+    },
+    {
+      "description": "WRANGLER_PIN in the CLI, in step with the wrangler dependency",
+      "customType": "regex",
+      "managerFilePatterns": ["/^cli/src/wrangler\\.ts$/"],
+      "matchStrings": ["WRANGLER_PIN = \"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "wrangler",
+      "datasourceTemplate": "npm"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "One PR for the orb image digest in every file. Not automerged: new installs get this image",
+      "matchDepNames": ["us-central1-docker.pkg.dev/amp-prod-0/amp-orb/amp-orb"],
+      "groupName": "Amp orb image",
+      "prBodyNotes": [
+        "Before merge: the Docker tests workflow must pass on this PR (it builds image/Dockerfile). If apt cannot find the tini version, update the tini pin in image/Dockerfile and TINI_PIN in cli/src/config.ts. Add a CHANGELOG line that tells users to run `npx cf-orbs@latest upgrade`."
+      ]
+    },
+    {
+      "description": "Amp CLI ships several builds a day: one PR a week",
+      "matchDepNames": ["@ampcode/cli"],
+      "groupName": "Amp CLI"
+    },
+    {
+      "description": "wrangler: the CLI pins it in package.json, cli/package.json and WRANGLER_PIN",
+      "matchDepNames": ["wrangler"],
+      "groupName": "wrangler",
+      "prBodyNotes": ["After the release: regenerate meirdick/cf-orbs-template (CONTRIBUTING.md, Releases). scripts/check-template.sh fails until then."]
+    },
+    {
+      "description": "@cloudflare/workers-types follows wrangler",
+      "matchDepNames": ["@cloudflare/workers-types"],
+      "groupName": "wrangler"
+    },
+    {
+      "description": "Dev tools: one PR",
+      "matchDepTypes": ["devDependencies"],
+      "matchDepNames": ["!wrangler", "!@cloudflare/workers-types"],
+      "groupName": "dev dependencies"
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "groupName": "GitHub Actions"
+    }
+  ],
+  "vulnerabilityAlerts": {
+    "labels": ["security"],
+    "schedule": ["at any time"]
+  }
+}

@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 60
     env:
       # Keep in step with the FROM line in image/Dockerfile and BASE_IMAGE in worker/test/scripts.docker.test.ts.
-      AMP_ORB_IMAGE: us-central1-docker.pkg.dev/amp-prod-0/amp-orb/amp-orb@sha256:378c5e2188f00960eca36dc806aa04e1cacd92c2341665bcdf4692326c462d6d
+      AMP_ORB_IMAGE: us-central1-docker.pkg.dev/amp-prod-0/amp-orb/amp-orb@sha256:2ff63be63230b6dcf6637cb2b05c14a53c0c961fc5a16776bdfc0b3747e8952a
     steps:
       - uses: actions/checkout@v5
 

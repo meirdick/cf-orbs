@@ -48,7 +48,7 @@ npm run build -w cli
 `worker/test/scripts.docker.test.ts` runs the orb scripts (bootstrap, status, quiesce, log tail) in the pinned Amp orb image. They skip unless `CF_ORBS_DOCKER=1`. The image is about 1.8 GB to pull and 6 GB on disk.
 
 ```sh
-docker pull us-central1-docker.pkg.dev/amp-prod-0/amp-orb/amp-orb@sha256:378c5e2188f00960eca36dc806aa04e1cacd92c2341665bcdf4692326c462d6d
+docker pull us-central1-docker.pkg.dev/amp-prod-0/amp-orb/amp-orb@sha256:2ff63be63230b6dcf6637cb2b05c14a53c0c961fc5a16776bdfc0b3747e8952a
 CF_ORBS_DOCKER=1 npx vitest run worker/test/scripts.docker.test.ts
 
 # Same tests in the image cf-orbs deploys (tini as PID 1):

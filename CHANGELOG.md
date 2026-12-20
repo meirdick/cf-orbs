@@ -10,6 +10,8 @@ All notable changes to cf-orbs are listed here. The format follows [Keep a Chang
 
 ### Changed
 
+- New installs build the orb image from Amp orb image `sha256:2ff63be6…` (2026-12-19; was `sha256:378c5e21…`). `init` writes `image/Dockerfile` only once, so an existing install keeps its pin. To move it, run `npx cf-orbs@latest upgrade`: with no `--digest`, `upgrade` now moves to the digest the CLI pins. It keeps the old image key, so paused orbs and project snapshots still restore. The new Amp image is Debian 13, so `image/Dockerfile` now pins `tini=0.19.0-3+b8`. `upgrade` to the CLI's digest moves that pin too; with your own `--digest`, change the tini pin by hand if the build fails with `Version '0.19.0-1+b3' for 'tini' was not found`.
+- `deploy` sends the Worker the Amp image digest that `image/Dockerfile` pins. Before, it sent `ampImageDigest` from the config or the CLI default, so a CLI update changed the digest in the Worker's log lines and `ORB_IMAGE` notes while the image stayed on the old pin.
 - The provider image pins Amp CLI 0.0.1797681644-gfa46c7 (was 0.0.1793390435-g08e9ec).
 
 ### Fixed

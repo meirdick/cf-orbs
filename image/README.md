@@ -65,7 +65,8 @@ paused orbs, so:
 - Never use a tag such as `:latest` in `FROM`. Keep the digest pin.
 - A change to this file, or a rebuild without cache, gives a new image under the same key `orb`. Tested: snapshots from the old image still restore on the new one, and a restored disk keeps its old content. New image content reaches only orbs started from the image. If a restore fails with "snapshot not found", the orb starts from the new image and Amp sets the repo up again.
 - Do not remove an image key while a snapshot that uses it is younger than 30 days.
-- To move to a newer Amp orb image, run `cf-orbs upgrade --digest sha256:<new>`. It bumps the digest
+- To move to a newer Amp orb image, run `cf-orbs upgrade --digest sha256:<new>`, or `cf-orbs upgrade` for the
+  digest that your cf-orbs version pins. It bumps the digest
   and keeps the old image buildable under a new key `orb-<short>` (`image/orb-<short>.Dockerfile` and
   an `images` entry). Paused orbs and project snapshots still name key `orb`, which is now the new image.
   They restore on it, as tested above, but keep the old disk content. `upgrade` warns about that and

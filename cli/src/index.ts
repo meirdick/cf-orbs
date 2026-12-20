@@ -111,8 +111,8 @@ export const COMMANDS: Record<string, Command> = {
     run: doctorCommand,
   },
   upgrade: {
-    usage: "upgrade --digest sha256:<hex> [--no-deploy]",
-    summary: "Move the orb image to a new Amp image digest; keep the old key.",
+    usage: "upgrade [--digest sha256:<hex>] [--no-deploy]",
+    summary: "Move the orb image to a new Amp image digest (default: this CLI's pin); keep the old key.",
     flags: { digest: { type: "string" }, "no-deploy": { type: "boolean" } },
     run: upgradeCommand,
   },

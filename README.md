@@ -224,7 +224,7 @@ Example: 120 awake hours a month at 20% CPU costs about $27.50 a month in total 
 | `cf-orbs snapshots list` | Project snapshot mappings: Amp snapshot id → Cloudflare snapshot |
 | `cf-orbs snapshots forget <id>` / `forget --all-project` | Drop mappings. The next thread on that project runs setup again |
 | `cf-orbs snapshots prune [--older-than 7d] [--all] [--yes]` | List snapshot data that no orb and no project mapping uses, unused for 7 days. `--yes` deletes it. `--all` removes only the age limit |
-| `cf-orbs upgrade --digest sha256:…` | Move the orb image to a new Amp orb image digest. Keeps the old image key; paused orbs keep their old disk content |
+| `cf-orbs upgrade [--digest sha256:…]` | Move the orb image to a new Amp orb image digest. Without `--digest`, it moves to the digest this CLI version pins. Keeps the old image key; paused orbs keep their old disk content |
 | `cf-orbs uninstall [--yes]` | List (dry run) or delete the Worker, container apps and images |
 
 Every command takes `--json`, `--dir <project>` and `--non-interactive`. Orb ids are `amp-<thread id>`; `cf-orbs status` lists the awake ones.

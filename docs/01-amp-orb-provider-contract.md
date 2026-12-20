@@ -121,7 +121,7 @@ Measured facts about the default amd64 image (local `docker image inspect`, 2026
 | Fact | Value |
 | --- | --- |
 | Size | ~1.78 GB compressed, ~3.7 GB unpacked, 31 layers. Docker shows 6.17 GB because it counts layers twice |
-| Base | Debian 12 |
+| Base | Debian 12 (Debian 13 from image `sha256:2ff63be6…`, 2026-12-19: tini moved from `0.19.0-1+b3` to `0.19.0-3+b8`) |
 | User | `user`, uid:gid 1000:1000 |
 | Entrypoint / Cmd | Entrypoint null, Cmd `python3` (exits at once with no TTY) |
 | Init | **No init binary** in the image |

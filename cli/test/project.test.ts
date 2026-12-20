@@ -3,8 +3,9 @@ import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { PROVIDER_INSTANCES, parseConfigText } from "../src/config";
+import { AMP_DEFAULT_IMAGE_REPO, DEFAULT_CONFIG, PROVIDER_INSTANCES, parseConfigText } from "../src/config";
 import {
+  ampDigestOf,
   ensureGitignore,
   fileMode,
   materialize,
@@ -15,6 +16,7 @@ import {
   withSecretsFile,
   writeControlToken,
   writeState,
+  writeWranglerConfig,
 } from "../src/project";
 
 let dir: string;
@@ -147,5 +149,27 @@ describe("providerBuild", () => {
     const src = await readFile(new URL("../../worker/src/provider.ts", import.meta.url), "utf8");
     const m = /PROVIDER_INSTANCES = \[([^\]]+)\]/.exec(src);
     expect(m?.[1]?.replace(/[" ]/g, "").split(",")).toEqual([...PROVIDER_INSTANCES]);
+  });
+});
+
+describe("Amp image digest in the Worker config", () => {
+  const old = `sha256:${"a".repeat(64)}`;
+
+  it("ampDigestOf reads the FROM digest of the Amp orb image only", () => {
+    expect(ampDigestOf(`# c\nFROM ${AMP_DEFAULT_IMAGE_REPO}@${old}\nUSER root\n`)).toBe(old);
+    expect(ampDigestOf("FROM debian:12\n")).toBeUndefined();
+    expect(ampDigestOf(`FROM ${AMP_DEFAULT_IMAGE_REPO}:latest\n`)).toBeUndefined();
+  });
+
+  it("writeWranglerConfig sends the digest image/Dockerfile pins, not the CLI default", async () => {
+    const p = projectPaths(dir);
+    await materialize(p, { templates });
+    await mkdir(p.imageDir, { recursive: true });
+    await writeFile(p.imageDockerfile, `FROM ${AMP_DEFAULT_IMAGE_REPO}@${old}\n`);
+    const c = parseConfigText("{}");
+    expect(c.ampImageDigest).toBe(DEFAULT_CONFIG.ampImageDigest);
+    await writeWranglerConfig(p, c);
+    const w = JSON.parse((await readFile(p.wrangler, "utf8")).replace(/^\/\/.*\n/, ""));
+    expect(JSON.parse(w.vars.CF_ORBS_CONFIG).ampImageDigest).toBe(old);
   });
 });

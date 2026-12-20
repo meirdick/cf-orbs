@@ -33,6 +33,9 @@ export interface ProviderConfig {
 /** Copy of worker/src/core/types.ts ProjectSnapshotRefresh. */
 export type ProjectSnapshotRefresh = "off" | "on-change";
 
+/** The tini version image/Dockerfile pins for DEFAULT_CONFIG.ampImageDigest (Debian 13). upgrade writes it. */
+export const TINI_PIN = "0.19.0-3+b8";
+
 /** Copy of worker/src/core/types.ts DEFAULT_CONFIG. */
 export const DEFAULT_CONFIG: ProviderConfig = {
   instance: { vcpu: 4, memoryMib: 12288, diskMb: 20000 },
@@ -43,7 +46,7 @@ export const DEFAULT_CONFIG: ProviderConfig = {
   inactivityTimeoutMinutes: 15,
   alarmSeconds: 60,
   images: {},
-  ampImageDigest: "sha256:378c5e2188f00960eca36dc806aa04e1cacd92c2341665bcdf4692326c462d6d",
+  ampImageDigest: "sha256:2ff63be63230b6dcf6637cb2b05c14a53c0c961fc5a16776bdfc0b3747e8952a",
   debugExec: false,
   hugePages: true,
   fastTmpfsGb: 0,

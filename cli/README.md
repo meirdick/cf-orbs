@@ -161,6 +161,8 @@ After the deploy, `init` checks that `/v1/health` answers, that `/v1/status` acc
 
 Amp decides when an orb pauses: after the agent is idle and nobody interacts with the thread for about 20 minutes (we saw 20-25 min). An archived thread pauses too, and a deleted thread deletes its orb.
 
+Amp also sends a delete when Idle Orb Cleanup removes an orb or when the thread owner swaps the orb. The thread stays, and its next message sends a spawn with the same orb id: cf-orbs then starts a new orb from the image (or the project snapshot), and Amp restores the saved Git work into it. A spawn job from before the delete (Amp offers a job again when it gets no heartbeat) is refused, so it cannot start the deleted orb again.
+
 On pause, cf-orbs stops the Amp processes, takes a snapshot of the disk and stops the container. On the next message, Amp sends a spawn and cf-orbs restores the disk. Measured: spawn from a snapshot in 2.3 s (container ready in 0.6 s).
 
 | Kept | Lost |
@@ -183,6 +185,15 @@ Other things to know:
 - A project snapshot goes stale after an Amp CLI release (each new thread then spends 4-5 s on the amp update) or after a `cf-orbs deploy` with a new image. With `projectSnapshotRefresh: "on-change"`, cf-orbs checks for this when a new thread starts from the snapshot. If it is stale, cf-orbs forgets the mapping (at most once per project per 24 h), so the next new thread boots the image and Amp runs setup.
 - This is off by default because cf-orbs never starts threads or orbs for it, so nothing extra shows in your Amp UI. Also, Amp does not always save a new snapshot after a forget. Until it does, each new thread runs setup, and `cf-orbs status` shows the snapshot as stale.
 - To do it by hand: delete the cached snapshot in Amp → Orb Settings → Snapshots, then run `cf-orbs snapshots forget --all-project`.
+
+### Idle Orb Cleanup
+
+Amp can delete orbs of threads that have had no activity for some days. Turn on **Idle Orb Cleanup** when you add the provider in Amp, or later in its Edit dialog, and set 3 to 30 days. It is off by default. Before the delete, Amp wakes the orb and saves its Git work; the next message in the thread starts a new orb and gets that work back. Everything else on the orb's disk is deleted. See [Amp's docs](https://ampcode.com/docs/orbs/self-hosted#idle-orb-cleanup).
+
+We recommend that you turn it on and set fewer than 30 days, for example 21:
+
+- Cloudflare drops a snapshot 30 days after its last restore. With 30 days, an orb's disk can expire before Amp wakes it to save the Git work, and then Amp finds an empty orb from the image.
+- A deleted orb's snapshots are no longer a disk, so `cf-orbs snapshots prune` can remove them and you stop paying for their storage.
 
 ## Costs
 
@@ -213,7 +224,7 @@ Example: 120 awake hours a month at 20% CPU costs about $27.50 a month in total 
 | `cf-orbs snapshots list` | Project snapshot mappings: Amp snapshot id → Cloudflare snapshot |
 | `cf-orbs snapshots forget <id>` / `forget --all-project` | Drop mappings. The next thread on that project runs setup again |
 | `cf-orbs snapshots prune [--older-than 7d] [--all] [--yes]` | List snapshot data that no orb and no project mapping uses, unused for 7 days. `--yes` deletes it. `--all` removes only the age limit |
-| `cf-orbs upgrade --digest sha256:…` | Move the orb image to a new Amp orb image digest. Keeps the old image key; paused orbs keep their old disk content |
+| `cf-orbs upgrade [--digest sha256:…]` | Move the orb image to a new Amp orb image digest. Without `--digest`, it moves to the digest this CLI version pins. Keeps the old image key; paused orbs keep their old disk content |
 | `cf-orbs uninstall [--yes]` | List (dry run) or delete the Worker, container apps and images |
 
 Every command takes `--json`, `--dir <project>` and `--non-interactive`. Orb ids are `amp-<thread id>`; `cf-orbs status` lists the awake ones.

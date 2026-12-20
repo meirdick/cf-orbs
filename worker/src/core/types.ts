@@ -180,7 +180,7 @@ export const DEFAULT_CONFIG: ProviderConfig = {
   inactivityTimeoutMinutes: 15,
   alarmSeconds: 60,
   images: {},
-  ampImageDigest: "sha256:378c5e2188f00960eca36dc806aa04e1cacd92c2341665bcdf4692326c462d6d",
+  ampImageDigest: "sha256:2ff63be63230b6dcf6637cb2b05c14a53c0c961fc5a16776bdfc0b3747e8952a",
   debugExec: false,
   hugePages: true,
   fastTmpfsGb: 0,

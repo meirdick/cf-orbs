@@ -206,7 +206,7 @@ Rates: [Cloudflare Containers pricing](https://developers.cloudflare.com/contain
 | Default orb (4 vCPU, 12 GiB, 20 GB), awake | $0.113/h fixed + CPU: ~$0.171/h at 20% CPU, ~$0.401/h at 100% |
 | Orb with `--vcpu 2` (2 vCPU, 6 GiB, 20 GB), awake | $0.059/h fixed + CPU: ~$0.088/h at 20% CPU, ~$0.203/h at 100% |
 | Paused orb | No compute charge. Snapshots: no charge during the beta; Cloudflare will publish a price at general availability |
-| Durable Objects | An orb's Durable Object is billed for duration while its container runs: about $0.002 per awake orb-hour, inside the 400,000 GB-s a month the plan includes for light use |
+| Durable Objects | An orb's Durable Object is billed for duration while its container runs: about $0.006 per awake orb-hour, inside the 400,000 GB-s a month the plan includes for light use |
 | Egress | $0.025/GB in NA/EU after the first 1 TB |
 | Amp fee | $0 on non-Enterprise workspaces. Enterprise workspaces pay Amp's self-hosted orb rate |
 

@@ -4,6 +4,8 @@ All notable changes to cf-orbs are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-20
+
 ### Fixed
 
 - A warm orb stayed awake until `maxAwakeHours` and billed all that time. An idle Amp executor logs its last message again about every 27 s, and cf-orbs read each line as a new message. It now reads only new messages (`seq` above 0). Until you update, set `"warmMinutes": 0` and run `cf-orbs deploy`.
@@ -230,7 +232,8 @@ First public release.
 - Once in M1, an `OrbSession` reset during the connect wait (the op ended as failed). Cause not yet found; the API now logs 5xx causes.
 - Amp does not show dispatch progress lines in the thread setup log. Use `cf-orbs logs <orb>`.
 
-[Unreleased]: https://github.com/meirdick/cf-orbs/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/meirdick/cf-orbs/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/meirdick/cf-orbs/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/meirdick/cf-orbs/compare/v0.2.7...v0.3.0
 [0.2.7]: https://github.com/meirdick/cf-orbs/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/meirdick/cf-orbs/compare/v0.2.5...v0.2.6

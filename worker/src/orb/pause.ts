@@ -11,6 +11,7 @@ import {
   iso,
   loadOrb,
   newOrbRecord,
+  newUse,
   parseStatus,
   redactWith,
   saveOrb,
@@ -105,7 +106,7 @@ export async function runPause(
   }
   if (warm && rec.state === "warm" && rec.handle) {
     // Amp can use a warm orb without a spawn. Only a pause after such use needs a new snapshot.
-    const used = st.use !== undefined && st.use !== (await kv.get<string>(WARM_USE_KEY));
+    const used = newUse(st.use, await kv.get<string>(WARM_USE_KEY));
     if (!used) {
       say(`orb already warm until ${rec.warmUntil ?? "unknown"}; disk saved as ${rec.handle.id}`);
       return { ok: true, handle: rec.handle };

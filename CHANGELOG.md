@@ -4,6 +4,10 @@ All notable changes to cf-orbs are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+
+- A warm orb stayed awake until `maxAwakeHours` and billed all that time. An idle Amp executor logs its last message again about every 27 s, and cf-orbs read each line as a new message. It now reads only new messages (`seq` above 0). Until you update, set `"warmMinutes": 0` and run `cf-orbs deploy`.
+
 ## [0.3.0] - 2026-12-19
 
 ### Added

@@ -122,7 +122,7 @@ export interface BootSim {
   /** STATUS_SH "act" value (log bytes); bump it to simulate agent work */
   activity: number;
   /** STATUS_SH "use" value (messages the executor saw); bump it to simulate Amp using a warm orb */
-  use: number;
+  use: number | "none";
   /** WAIT_CONNECTED_SH with AMP_CHECK=1 prints this line after "connected" (e.g. "amp: current 0.0.1") */
   ampCheckLine?: string;
   /** QUIESCE_SH with AMP_VERSION=1 prints "amp: version <this>" */

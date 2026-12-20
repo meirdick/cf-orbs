@@ -10,6 +10,7 @@ import {
   handleExpiresAt,
   iso,
   loadOrb,
+  newUse,
   parseStatus,
   saveOrb,
   WARM_USE_KEY,
@@ -31,7 +32,7 @@ const DAY_MS = 24 * 3600_000;
  * pause already and may not send another, so without this the orb runs until maxAwakeHours.
  */
 export const WARM_WAKE_IDLE_MS = 30 * 60_000;
-/** Message count (STATUS_SH "use") and when it last changed, for an orb that woke without a spawn. */
+/** Last new message (STATUS_SH "use") and when it last changed, for an orb that woke without a spawn. */
 export const USE_SEEN_KEY = "useSeen";
 
 interface UseSeen {
@@ -127,7 +128,7 @@ async function warmTick(ctx: OrbContext, rec: OrbRecord): Promise<{ rearmInMs: n
     const st = parseStatus(r.stdout);
     alive = st.alive;
     const atPause = await ctx.kv.get<string>(WARM_USE_KEY);
-    if (alive && st.use !== undefined && atPause !== undefined && st.use !== atPause) {
+    if (alive && st.use !== undefined && newUse(st.use, atPause)) {
       // Amp sends no spawn while its executor is still connected: it just uses the orb. It is awake again.
       const at = iso(nowMs);
       rec.state = "awake";
@@ -248,7 +249,7 @@ async function awakeTick(ctx: OrbContext, rec: OrbRecord): Promise<{ rearmInMs: 
   return { rearmInMs: every };
 }
 
-/** ms since the message count last changed, for an orb that woke without a spawn; undefined = no data. */
+/** ms since the last new message, for an orb that woke without a spawn; undefined = no data. */
 async function idleSinceWarmWake(
   ctx: OrbContext,
   use: string | undefined,
@@ -256,7 +257,7 @@ async function idleSinceWarmWake(
 ): Promise<number | undefined> {
   if (use === undefined) return undefined;
   const seen = await ctx.kv.get<UseSeen>(USE_SEEN_KEY);
-  if (!seen || seen.use !== use) {
+  if (!seen || newUse(use, seen.use)) {
     await ctx.kv.put<UseSeen>(USE_SEEN_KEY, { use, at: iso(nowMs) });
     return 0;
   }

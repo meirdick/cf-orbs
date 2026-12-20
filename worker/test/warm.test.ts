@@ -96,7 +96,7 @@ describe("warm pause", () => {
 
   it("a pause while warm after Amp used the orb takes a new snapshot and restarts the warm period", async () => {
     const h = await warm();
-    h.sim.use += 2;
+    h.sim.use = 2;
     h.clock.advance(5 * MIN);
     const r = await runPause(h.newOp(), { op: "pause" });
     expect(r.ok).toBe(true);
@@ -227,7 +227,7 @@ describe("alarm while warm", () => {
   it("Amp uses the warm orb without a spawn → awake again; no stop at warmUntil", async () => {
     const h = await warm();
     h.clock.advance(9.5 * MIN);
-    h.sim.use += 2; // a new message reached the still-connected executor
+    h.sim.use = 2; // a new message reached the still-connected executor
     expect(await runAlarm(h.newOp())).toEqual({ rearmInMs: 60_000 });
     let rec = await orb(h);
     expect(rec.state).toBe("awake");
@@ -248,13 +248,13 @@ describe("alarm while warm", () => {
   it("woke without a spawn and no new message for 30 min → self-pause (Amp sends no second pause)", async () => {
     const h = await warm();
     h.clock.advance(5 * MIN);
-    h.sim.use += 1; // the executor saw a message; Amp still thinks the orb is paused
+    h.sim.use = (h.sim.use as number) + 1; // the executor saw a message; Amp still thinks the orb is paused
     await runAlarm(h.newOp());
     expect((await orb(h)).wokeWithoutSpawn).toBeDefined();
     // Messages keep coming for 20 min: the orb stays awake.
     for (let i = 0; i < 20; i++) {
       h.clock.advance(MIN);
-      if (i % 5 === 0) h.sim.use += 1;
+      if (i % 5 === 0) h.sim.use = (h.sim.use as number) + 1;
       await runAlarm(h.newOp());
     }
     expect((await orb(h)).state).toBe("awake");
@@ -289,17 +289,40 @@ describe("alarm while warm", () => {
   it("a spawn after a wake without spawn clears the idle guard", async () => {
     const h = await warm();
     h.clock.advance(5 * MIN);
-    h.sim.use += 1;
+    h.sim.use = (h.sim.use as number) + 1;
     await runAlarm(h.newOp());
     expect((await orb(h)).wokeWithoutSpawn).toBeDefined();
     expect(await runSpawn(h.newOp(), spawnReq("tok-second-1234567"))).toMatchObject({ ok: true });
     expect((await orb(h)).wokeWithoutSpawn).toBeUndefined();
   });
 
+  it("no live message in the log (rotated out) is not a use of the warm orb", async () => {
+    const h = await warm();
+    h.sim.use = "none";
+    h.clock.advance(5 * MIN);
+    await runAlarm(h.newOp());
+    expect((await orb(h)).state).toBe("warm");
+    expect(await runPause(h.newOp(), { op: "pause" })).toMatchObject({ ok: true });
+    expect(h.fake.snapshotCount).toBe(1);
+  });
+
+  it("the last live message rotating out does not restart the 30 min idle time", async () => {
+    const h = await warm();
+    h.sim.use = 1;
+    await runAlarm(h.newOp());
+    await runAlarm(h.newOp());
+    h.sim.use = "none";
+    for (let i = 0; i < 31 && h.fake.running; i++) {
+      h.clock.advance(MIN);
+      await runAlarm(h.newOp());
+    }
+    expect((await orb(h)).state).toBe("paused");
+  });
+
   it("a new message in the last minute wins over the expiry", async () => {
     const h = await warm();
     h.clock.advance(10 * MIN);
-    h.sim.use += 1;
+    h.sim.use = (h.sim.use as number) + 1;
     await runAlarm(h.newOp());
     expect((await orb(h)).state).toBe("awake");
     expect(h.fake.running).toBe(true);

@@ -463,8 +463,9 @@ echo "warm bootstrap pid $S_PID still connected"
  * Bootstrap status, boot_id guarded. First line: "alive <pid>" | "dead" | "none".
  * Second line when a state file exists: "sha <token_sha> boot <current|other>".
  * Third line: "act <bytes>", the size of bootstrap.log + cli.log (activity marker for checkpoints).
- * Fourth line: "use <n>", the number of messages Amp's headless executor saw added to the thread
- * (headless.log). It grows when Amp uses a warm orb without a spawn; executor re-auth lines do not count.
+ * Fourth line: "use <messageId>:<seq>" of the last new message Amp's headless executor saw (headless.log),
+ * or "use none". It changes when Amp uses a warm orb without a spawn. An idle connected executor logs an old
+ * message again about every 27 s with seq 0: those lines do not count. Reads headless.log.1 too (rotation).
  */
 export const STATUS_SH = `${PRELUDE}
 if ! read_state; then echo "none"; exit 0; fi
@@ -474,8 +475,8 @@ echo "sha \${S_SHA:-unknown} boot $b"
 # Activity marker for opt-in checkpoints: grows while amp writes logs.
 a=$(stat -c %s "$BLOG" 2>/dev/null || echo 0); c=$(stat -c %s "$CLI" 2>/dev/null || echo 0)
 echo "act $((a + c))"
-u=$(grep -cF '"message":"[observer] onMessageAdded"' "$HLOG" 2>/dev/null) || u=0
-echo "use \${u:-0}"
+u=$(cat "$HLOG.1" "$HLOG" 2>/dev/null | grep -F '"message":"[observer] onMessageAdded"' | grep -vF '"seq":0,' | tail -n 1 | sed -nE 's/.*"seq":([0-9]+),"messageId":"([A-Za-z0-9_-]+)".*/\\2:\\1/p')
+echo "use \${u:-none}"
 `;
 
 /**

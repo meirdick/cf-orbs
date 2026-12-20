@@ -203,12 +203,16 @@ export const ACTIVITY_KEY = "activity";
 /** Warm orb: STATUS_SH "use <n>" at the pause. A different value means Amp used the orb without a spawn. */
 export const WARM_USE_KEY = "warmUse";
 
+/** True if STATUS_SH "use" shows a message that was not there at `before`. "none" = rotated out, not a use. */
+export const newUse = (use: string | undefined, before: string | undefined): boolean =>
+  use !== undefined && use !== "none" && before !== undefined && use !== before;
+
 /** Parse STATUS_SH output. */
 export function parseStatus(stdout: string): { alive: boolean; act?: string; use?: string } {
   return {
     alive: (stdout.trim().split("\n")[0] ?? "").startsWith("alive"),
     act: /^act (\d+)$/m.exec(stdout)?.[1],
-    use: /^use (\d+)$/m.exec(stdout)?.[1],
+    use: /^use (\S+)$/m.exec(stdout)?.[1],
   };
 }
 

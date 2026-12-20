@@ -103,3 +103,5 @@ Benchmark runs cost money on your account, and every run is kept, failures inclu
 ## Releases
 
 Maintainers only. See the comments at the top of [.github/workflows/release.yml](.github/workflows/release.yml).
+
+After each release, regenerate the [template repo](https://github.com/meirdick/cf-orbs-template) that the Deploy to Cloudflare button uses, from the tagged checkout. The generator is maintainer-only and not in this repo. `scripts/check-template.sh` compares the template with the npm release (wrangler pin, Worker source, `dispatch.sh`, provider, orb image); the daily `Template check` workflow runs it.

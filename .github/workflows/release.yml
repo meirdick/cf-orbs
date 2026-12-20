@@ -12,6 +12,9 @@
 #   1. Set "version" in cli/package.json. In CHANGELOG.md, move the "Unreleased" items under
 #      "## [X.Y.Z] - YYYY-MM-DD" and add the compare link at the bottom.
 #   2. Commit to main, then: git tag vX.Y.Z && git push origin vX.Y.Z
+#   3. After npm has the version: regenerate the Deploy to Cloudflare template repo
+#      (meirdick/cf-orbs-template) with the maintainer generator, from the tagged checkout.
+#      scripts/check-template.sh, and the daily Template check workflow, fail until it matches.
 # The tag must equal the cli/package.json version, the tagged commit must be on main, and CHANGELOG.md
 # must have a dated section for the version.
 name: Release

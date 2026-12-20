@@ -11,7 +11,7 @@
     "test": "vitest run",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
-    "shellcheck": "shellcheck -s sh dispatch/dispatch.sh && shellcheck provider/entry.sh",
+    "shellcheck": "shellcheck -s sh dispatch/dispatch.sh && shellcheck provider/entry.sh scripts/check-template.sh",
     "bench:substrate": "node bench/substrate.ts"
   },
   "devDependencies": {
